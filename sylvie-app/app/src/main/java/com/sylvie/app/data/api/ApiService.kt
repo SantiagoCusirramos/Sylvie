@@ -49,4 +49,9 @@ interface ApiService {
 
     @GET("/api/recomendaciones/historial/{usuarioId}")
     suspend fun obtenerHistorial(@Path("usuarioId") usuarioId: Long): Response<List<RecomendacionHistorial>>
+
+    // ========== SINCRONIZACIÓN ==========
+    @POST("/api/analisis/analizar")
+    suspend fun guardarAnalisisRemoto(@Body request: AnalisisRequest): Response<AnalisisResponse>
 }
+

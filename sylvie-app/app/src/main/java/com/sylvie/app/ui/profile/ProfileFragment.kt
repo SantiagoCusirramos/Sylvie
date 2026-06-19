@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import com.sylvie.app.R
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.sylvie.app.data.repository.SylvieRepository
 import com.sylvie.app.databinding.FragmentProfileBinding
@@ -66,7 +67,7 @@ class ProfileFragment : Fragment() {
 
         binding.btnCerrarSesion.setOnClickListener {
             prefsManager.limpiarSesion()
-            findNavController().navigateUp()
+            findNavController().navigate(R.id.action_profile_to_login)
         }
     }
 

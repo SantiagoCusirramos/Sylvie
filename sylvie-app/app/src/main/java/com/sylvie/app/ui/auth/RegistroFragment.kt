@@ -9,8 +9,10 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.sylvie.app.R
+import com.sylvie.app.data.repository.LocalRepository
 import com.sylvie.app.data.repository.SylvieRepository
 import com.sylvie.app.databinding.FragmentRegistroBinding
+import com.sylvie.app.utils.SharedPrefsManager
 import kotlinx.coroutines.launch
 
 class RegistroFragment : Fragment() {
@@ -18,6 +20,8 @@ class RegistroFragment : Fragment() {
     private var _binding: FragmentRegistroBinding? = null
     private val binding get() = _binding!!
     private lateinit var repository: SylvieRepository
+    private lateinit var localRepository: LocalRepository
+    private lateinit var prefsManager: SharedPrefsManager
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -32,6 +36,8 @@ class RegistroFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         repository = SylvieRepository()
+        localRepository = LocalRepository(requireContext())
+        prefsManager = SharedPrefsManager(requireContext())
 
         binding.btnRegistro.setOnClickListener {
             val nombre = binding.etNombre.text.toString().trim()
@@ -67,8 +73,16 @@ class RegistroFragment : Fragment() {
             binding.btnRegistro.isEnabled = true
 
             result.onSuccess { usuario ->
-                Toast.makeText(requireContext(), "Registro exitoso. Ahora inicia sesión.", Toast.LENGTH_LONG).show()
-                findNavController().navigateUp()
+                // Guardar usuario en BD LOCAL (para login offline)
+                localRepository.guardarUsuario(usuario.id, usuario.nombre, usuario.email)
+                
+                // Guardar en SharedPrefs
+                prefsManager.guardarEmail(usuario.email)
+                prefsManager.guardarNombre(usuario.nombre)
+                prefsManager.guardarUsuarioId(usuario.id)
+                
+                Toast.makeText(requireContext(), "Registro exitoso. Iniciando sesión...", Toast.LENGTH_LONG).show()
+                findNavController().navigate(R.id.action_login_to_main)
             }.onFailure { error ->
                 Toast.makeText(requireContext(), "Error: ${error.message}", Toast.LENGTH_SHORT).show()
             }
