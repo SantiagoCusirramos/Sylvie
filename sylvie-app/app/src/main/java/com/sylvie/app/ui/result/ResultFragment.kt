@@ -15,7 +15,6 @@ import com.sylvie.app.data.models.AnalisisResponse
 import com.sylvie.app.data.repository.LocalRepository
 import com.sylvie.app.databinding.DialogCrearProductoBinding
 import com.sylvie.app.databinding.FragmentResultBinding
-import com.sylvie.app.utils.SyncManager
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 import java.io.IOException
@@ -26,7 +25,6 @@ class ResultFragment : Fragment() {
     private var _binding: FragmentResultBinding? = null
     private val binding get() = _binding!!
     private lateinit var localRepository: LocalRepository
-    private lateinit var syncManager: SyncManager
     private var codigoBarrasActual: String = ""
 
     override fun onCreateView(
@@ -42,25 +40,23 @@ class ResultFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         localRepository = LocalRepository(requireContext())
-        syncManager = SyncManager(requireContext())
 
         codigoBarrasActual = arguments?.getString("codigoBarras") ?: ""
         if (codigoBarrasActual.isNotEmpty()) {
-            val productoLocal = localRepository.obtenerProducto(codigoBarrasActual)
-            if (productoLocal != null) {
-                val analisisLocal = localRepository.obtenerAnalisisPorProducto(codigoBarrasActual)
-                if (analisisLocal.isNotEmpty()) {
-                    val ultimoAnalisis = analisisLocal.first()
-                    val analisis = AnalisisResponse(
-                        codigoBarras = codigoBarrasActual,
-                        puntuacion = (ultimoAnalisis[DatabaseHelper.COLUMN_PUNTUACION] as Long).toInt(),
-                        clasificacion = ultimoAnalisis[DatabaseHelper.COLUMN_CLASIFICACION] as String,
-                        mensaje = ultimoAnalisis[DatabaseHelper.COLUMN_MENSAJE] as? String ?: ""
-                    )
-                    mostrarResultado(analisis)
-                    return
-                }
+            // Primero buscar en local
+            val analisisLocal = localRepository.obtenerAnalisisPorProducto(codigoBarrasActual)
+            if (analisisLocal.isNotEmpty()) {
+                val ultimoAnalisis = analisisLocal.first()
+                val analisis = AnalisisResponse(
+                    codigoBarras = codigoBarrasActual,
+                    puntuacion = (ultimoAnalisis[DatabaseHelper.COLUMN_PUNTUACION] as Long).toInt(),
+                    clasificacion = ultimoAnalisis[DatabaseHelper.COLUMN_CLASIFICACION] as String,
+                    mensaje = ultimoAnalisis[DatabaseHelper.COLUMN_MENSAJE] as? String ?: ""
+                )
+                mostrarResultado(analisis)
+                return
             }
+            // Si no existe local, analizar desde servidor
             analizarProducto(codigoBarrasActual)
         }
     }
@@ -71,10 +67,17 @@ class ResultFragment : Fragment() {
             try {
                 val request = AnalisisRequest(codigoBarras)
                 val response = RetrofitInstance.api.analizarProducto(request)
-                
+
                 if (response.isSuccessful) {
                     response.body()?.let { analisis ->
-                        localRepository.guardarProducto(codigoBarras, "Producto $codigoBarras", null, null)
+                        // Guardar producto localmente
+                        localRepository.guardarProducto(
+                            codigoBarras = codigoBarras,
+                            nombre = "Producto $codigoBarras",
+                            marca = null,
+                            categoria = null
+                        )
+                        // Guardar análisis en BD local
                         localRepository.guardarAnalisis(
                             codigoBarras = analisis.codigoBarras,
                             puntuacion = analisis.puntuacion,
@@ -83,51 +86,67 @@ class ResultFragment : Fragment() {
                             sincronizado = 1
                         )
                         mostrarResultado(analisis)
+                        Toast.makeText(requireContext(), "Producto guardado en historial", Toast.LENGTH_SHORT).show()
                     }
                 } else {
                     binding.progressBar.visibility = View.GONE
-                    // Guardar como pendiente de sincronización
-                    localRepository.guardarAnalisis(
-                        codigoBarras = codigoBarras,
-                        puntuacion = 0,
-                        clasificacion = "PENDIENTE",
-                        mensaje = "Producto pendiente de análisis. Conéctate a internet y vuelve a escanear.",
-                        sincronizado = 0
-                    )
-                    mostrarDialogoCrearProducto(codigoBarras)
+                    // ✅ CORREGIDO: Mostrar diálogo para CUALQUIER error, incluyendo 400
+                    when (response.code()) {
+                        400, 404 -> {
+                            Log.d("ResultFragment", "Producto no encontrado (HTTP ${response.code()})")
+                            mostrarDialogoCrearProducto(codigoBarras)
+                        }
+                        500 -> {
+                            Toast.makeText(requireContext(), "Error interno del servidor. Intenta más tarde.", Toast.LENGTH_LONG).show()
+                            binding.tvMensaje.text = "Error en el servidor"
+                        }
+                        else -> {
+                            Toast.makeText(requireContext(), "Ocurrió un error inesperado (${response.code()})", Toast.LENGTH_SHORT).show()
+                            binding.tvMensaje.text = "Error ${response.code()}"
+                        }
+                    }
                 }
             } catch (e: IOException) {
                 binding.progressBar.visibility = View.GONE
-                // Guardar como pendiente de sincronización
+                Toast.makeText(requireContext(), "Sin conexión a internet", Toast.LENGTH_LONG).show()
+                binding.tvMensaje.text = "Sin conexión"
+                // Guardar localmente para intentar después
                 localRepository.guardarAnalisis(
                     codigoBarras = codigoBarras,
                     puntuacion = 0,
                     clasificacion = "PENDIENTE",
-                    mensaje = "Sin conexión. El análisis se sincronizará automáticamente.",
+                    mensaje = "Sin conexión. Se sincronizará automáticamente.",
                     sincronizado = 0
                 )
-                Toast.makeText(requireContext(), "Sin conexión. Análisis guardado localmente.", Toast.LENGTH_LONG).show()
-                mostrarDialogoCrearProducto(codigoBarras)
             } catch (e: HttpException) {
                 binding.progressBar.visibility = View.GONE
-                localRepository.guardarAnalisis(
-                    codigoBarras = codigoBarras,
-                    puntuacion = 0,
-                    clasificacion = "PENDIENTE",
-                    mensaje = "Error del servidor. Se sincronizará automáticamente.",
-                    sincronizado = 0
-                )
-                mostrarDialogoCrearProducto(codigoBarras)
+                Log.e("ResultFragment", "HTTP Error: ${e.code()} - ${e.message}")
+                // ✅ CORREGIDO: Mostrar diálogo para 400 y 404
+                when (e.code()) {
+                    400, 404 -> mostrarDialogoCrearProducto(codigoBarras)
+                    500 -> {
+                        Toast.makeText(requireContext(), "Error del servidor", Toast.LENGTH_SHORT).show()
+                        binding.tvMensaje.text = "Error del servidor"
+                    }
+                    else -> {
+                        Toast.makeText(requireContext(), "Error de comunicación", Toast.LENGTH_SHORT).show()
+                        binding.tvMensaje.text = "Error de comunicación"
+                    }
+                }
             } catch (e: Exception) {
                 binding.progressBar.visibility = View.GONE
                 Log.e("ResultFragment", "Error: ${e.message}")
+                Toast.makeText(requireContext(), "Error inesperado", Toast.LENGTH_SHORT).show()
+                binding.tvMensaje.text = "Error"
+            } finally {
+                binding.progressBar.visibility = View.GONE
             }
         }
     }
 
     private fun mostrarDialogoCrearProducto(codigoBarras: String) {
         val dialogBinding = DialogCrearProductoBinding.inflate(layoutInflater)
-        
+
         val dialog = AlertDialog.Builder(requireContext())
             .setView(dialogBinding.root)
             .setCancelable(false)
@@ -146,9 +165,11 @@ class ResultFragment : Fragment() {
             }
             val marca = dialogBinding.etMarca.text.toString().trim().takeIf { it.isNotEmpty() }
             val categoria = dialogBinding.etCategoria.text.toString().trim().takeIf { it.isNotEmpty() }
-            
+
+            // Guardar producto localmente
             localRepository.guardarProducto(codigoBarras, nombre, marca, categoria)
-            
+
+            // Guardar análisis por defecto
             val analisisManual = AnalisisResponse(
                 codigoBarras = codigoBarras,
                 puntuacion = 50,
@@ -162,8 +183,8 @@ class ResultFragment : Fragment() {
                 mensaje = analisisManual.mensaje,
                 sincronizado = 0
             )
-            
-            Toast.makeText(requireContext(), "Producto guardado localmente", Toast.LENGTH_SHORT).show()
+
+            Toast.makeText(requireContext(), "Producto guardado en historial", Toast.LENGTH_SHORT).show()
             dialog.dismiss()
             mostrarResultado(analisisManual)
         }
@@ -182,6 +203,7 @@ class ResultFragment : Fragment() {
             "REGULAR" -> binding.cardResult.setCardBackgroundColor(0xFFFFC107.toInt())
             "RIESGO_ALTO" -> binding.cardResult.setCardBackgroundColor(0xFFFF9800.toInt())
             "MALO" -> binding.cardResult.setCardBackgroundColor(0xFFF44336.toInt())
+            "PENDIENTE" -> binding.cardResult.setCardBackgroundColor(0xFF9E9E9E.toInt())
             else -> binding.cardResult.setCardBackgroundColor(0xFF9E9E9E.toInt())
         }
     }

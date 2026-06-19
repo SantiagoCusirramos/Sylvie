@@ -75,14 +75,15 @@ class RegistroFragment : Fragment() {
             result.onSuccess { usuario ->
                 // Guardar usuario en BD LOCAL (para login offline)
                 localRepository.guardarUsuario(usuario.id, usuario.nombre, usuario.email)
-                
+
                 // Guardar en SharedPrefs
                 prefsManager.guardarEmail(usuario.email)
                 prefsManager.guardarNombre(usuario.nombre)
                 prefsManager.guardarUsuarioId(usuario.id)
-                
-                Toast.makeText(requireContext(), "Registro exitoso. Iniciando sesión...", Toast.LENGTH_LONG).show()
-                findNavController().navigate(R.id.action_login_to_main)
+
+                Toast.makeText(requireContext(), "Registro exitoso. Inicia sesión.", Toast.LENGTH_LONG).show()
+                // ✅ CORREGIDO: Volver al Login en lugar de ir directamente al Main
+                findNavController().navigateUp()
             }.onFailure { error ->
                 Toast.makeText(requireContext(), "Error: ${error.message}", Toast.LENGTH_SHORT).show()
             }

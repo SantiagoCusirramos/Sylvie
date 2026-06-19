@@ -1,75 +1,89 @@
 <?xml version="1.0" encoding="utf-8"?>
 <navigation xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/nav_graph"
-    app:startDestination="@id/nav_auth">
+xmlns:app="http://schemas.android.com/apk/res-auto"
+android:id="@+id/nav_graph"
+app:startDestination="@id/nav_auth">
 
-    <navigation android:id="@+id/nav_auth"
-        app:startDestination="@id/loginFragment">
+<navigation android:id="@+id/nav_auth"
+    app:startDestination="@id/loginFragment">
 
-        <fragment
-            android:id="@+id/loginFragment"
-            android:name="com.sylvie.app.ui.auth.LoginFragment"
-            android:label="Iniciar Sesión">
-            <action
-                android:id="@+id/action_login_to_registro"
-                app:destination="@id/registroFragment" />
-            <action
-                android:id="@+id/action_login_to_main"
-                app:destination="@id/nav_main"
-                app:popUpTo="@id/nav_auth"
-                app:popUpToInclusive="true" />
-        </fragment>
+    <fragment
+        android:id="@+id/loginFragment"
+        android:name="com.sylvie.app.ui.auth.LoginFragment"
+        android:label="Iniciar Sesión">
+        <action
+            android:id="@+id/action_login_to_registro"
+            app:destination="@id/registroFragment"
+            app:enterAnim="@anim/slide_in_right"
+            app:exitAnim="@anim/slide_out_left"
+            app:popEnterAnim="@anim/slide_in_left"
+            app:popExitAnim="@anim/slide_out_right" />
+        <action
+            android:id="@+id/action_login_to_main"
+            app:destination="@id/nav_main"
+            app:popUpTo="@id/nav_auth"
+            app:popUpToInclusive="true"
+            app:enterAnim="@anim/fade_in"
+            app:exitAnim="@anim/fade_out" />
+    </fragment>
 
-        <fragment
-            android:id="@+id/registroFragment"
-            android:name="com.sylvie.app.ui.auth.RegistroFragment"
-            android:label="Registro">
-            <action
-                android:id="@+id/action_registro_to_login"
-                app:destination="@id/loginFragment" />
-        </fragment>
+    <fragment
+        android:id="@+id/registroFragment"
+        android:name="com.sylvie.app.ui.auth.RegistroFragment"
+        android:label="Registro">
+        <action
+            android:id="@+id/action_registro_to_login"
+            app:destination="@id/loginFragment"
+            app:enterAnim="@anim/slide_in_left"
+            app:exitAnim="@anim/slide_out_right"
+            app:popEnterAnim="@anim/slide_in_right"
+            app:popExitAnim="@anim/slide_out_left" />
+    </fragment>
 
-    </navigation>
+</navigation>
 
-    <navigation android:id="@+id/nav_main"
-        app:startDestination="@id/nav_history">
+<navigation android:id="@+id/nav_main"
+    app:startDestination="@id/nav_history">
 
-        <fragment
-            android:id="@+id/nav_history"
-            android:name="com.sylvie.app.ui.history.HistoryFragment"
-            android:label="Historial" />
+    <fragment
+        android:id="@+id/nav_history"
+        android:name="com.sylvie.app.ui.history.HistoryFragment"
+        android:label="Historial" />
 
-        <fragment
-            android:id="@+id/nav_stats"
-            android:name="com.sylvie.app.ui.stats.StatsFragment"
-            android:label="Estadísticas" />
+    <fragment
+        android:id="@+id/nav_stats"
+        android:name="com.sylvie.app.ui.stats.StatsFragment"
+        android:label="Estadísticas" />
 
-        <fragment
-            android:id="@+id/nav_scan"
-            android:name="com.sylvie.app.ui.scan.ScanFragment"
-            android:label="Escanear">
-            <action
-                android:id="@+id/action_scan_to_result"
-                app:destination="@id/nav_result" />
-        </fragment>
+    <fragment
+        android:id="@+id/nav_scan"
+        android:name="com.sylvie.app.ui.scan.ScanFragment"
+        android:label="Escanear">
+        <action
+            android:id="@+id/action_scan_to_result"
+            app:destination="@id/nav_result"
+            app:enterAnim="@anim/fade_in"
+            app:exitAnim="@anim/fade_out" />
+    </fragment>
 
-        <fragment
-            android:id="@+id/nav_profile"
-            android:name="com.sylvie.app.ui.profile.ProfileFragment"
-            android:label="Perfil">
-            <action
-                android:id="@+id/action_profile_to_login"
-                app:destination="@id/nav_auth"
-                app:popUpTo="@id/nav_main"
-                app:popUpToInclusive="true" />
-        </fragment>
+    <fragment
+        android:id="@+id/nav_profile"
+        android:name="com.sylvie.app.ui.profile.ProfileFragment"
+        android:label="Perfil">
+        <action
+            android:id="@+id/action_profile_to_login"
+            app:destination="@id/nav_auth"
+            app:popUpTo="@id/nav_main"
+            app:popUpToInclusive="true"
+            app:enterAnim="@anim/fade_in"
+            app:exitAnim="@anim/fade_out" />
+    </fragment>
 
-        <fragment
-            android:id="@+id/nav_result"
-            android:name="com.sylvie.app.ui.result.ResultFragment"
-            android:label="Resultado" />
+    <fragment
+        android:id="@+id/nav_result"
+        android:name="com.sylvie.app.ui.result.ResultFragment"
+        android:label="Resultado" />
 
-    </navigation>
+</navigation>
 
 </navigation>
