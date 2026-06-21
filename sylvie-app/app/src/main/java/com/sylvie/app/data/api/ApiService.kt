@@ -1,5 +1,6 @@
 package com.sylvie.app.data.api
 
+import org.json.JSONObject
 import com.sylvie.app.data.models.*
 import retrofit2.Response
 import retrofit2.http.*
@@ -53,5 +54,16 @@ interface ApiService {
     // ========== SINCRONIZACIÓN ==========
     @POST("/api/analisis/analizar")
     suspend fun guardarAnalisisRemoto(@Body request: AnalisisRequest): Response<AnalisisResponse>
+
+    // ========== CREAR PRODUCTO ==========
+    @POST("/api/productos")
+    suspend fun crearProducto(@Body producto: JSONObject): Response<com.sylvie.app.data.models.Producto>
+
+    // ========== CREAR PRODUCTO CON INGREDIENTES ==========
+    @POST("/api/productos")
+    suspend fun crearProductoConIngredientes(@Body producto: JSONObject): Response<com.sylvie.app.data.models.Producto>
+
 }
 
+//./gradlew clean assembleDebug
+//adb install -r app/build/outputs/apk/debug/app-debug.apk

@@ -19,7 +19,7 @@ android:padding="24dp">
     android:id="@+id/tvDialogMensaje"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:text="El producto no existe en la base de datos. ¿Deseas crearlo manualmente?"
+    android:text="Ingresa los detalles del producto para registrarlo"
     android:textSize="14sp"
     android:layout_marginBottom="16dp" />
 
@@ -47,9 +47,40 @@ android:padding="24dp">
         android:id="@+id/etMarca"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="Marca (opcional)" />
+        android:hint="Marca" />
 
 </com.google.android.material.textfield.TextInputLayout>
+
+<com.google.android.material.textfield.TextInputLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="12dp"
+    style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+
+    <com.google.android.material.textfield.TextInputEditText
+        android:id="@+id/etCategoria"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Categoría" />
+
+</com.google.android.material.textfield.TextInputLayout>
+
+<!-- Ingredientes -->
+<TextView
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:text="Ingredientes"
+    android:textSize="14sp"
+    android:textStyle="bold"
+    android:layout_marginBottom="8dp" />
+
+<TextView
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:text="(Separa cada ingrediente con una coma, ej: Agua, Azúcar, Sal)"
+    android:textSize="12sp"
+    android:textColor="@android:color/darker_gray"
+    android:layout_marginBottom="8dp" />
 
 <com.google.android.material.textfield.TextInputLayout
     android:layout_width="match_parent"
@@ -58,10 +89,11 @@ android:padding="24dp">
     style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
 
     <com.google.android.material.textfield.TextInputEditText
-        android:id="@+id/etCategoria"
+        android:id="@+id/etIngredientes"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="Categoría (opcional)" />
+        android:hint="Ingredientes (ej: Agua, Chocolate, etc)"
+        android:inputType="textMultiLine" />
 
 </com.google.android.material.textfield.TextInputLayout>
 

@@ -10,22 +10,25 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.sylvie.app.data.database.DatabaseHelper
+import com.sylvie.app.data.models.RecomendacionHistorial
 import com.sylvie.app.data.repository.LocalRepository
-import com.sylvie.app.data.repository.SylvieRepository
 import com.sylvie.app.databinding.FragmentHistoryBinding
 import com.sylvie.app.utils.SharedPrefsManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.io.IOException
-import retrofit2.HttpException
+import android.util.Log
 
 class HistoryFragment : Fragment() {
 
     private var _binding: FragmentHistoryBinding? = null
     private val binding get() = _binding!!
-    private lateinit var repository: SylvieRepository
     private lateinit var localRepository: LocalRepository
     private lateinit var prefsManager: SharedPrefsManager
     private lateinit var adapter: HistoryAdapter
+
+    companion object {
+        private const val TAG = "HistoryFragment"
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -39,7 +42,6 @@ class HistoryFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        repository = SylvieRepository()
         localRepository = LocalRepository(requireContext())
         prefsManager = SharedPrefsManager(requireContext())
 
@@ -47,80 +49,71 @@ class HistoryFragment : Fragment() {
         binding.rvHistorial.layoutManager = LinearLayoutManager(requireContext())
         binding.rvHistorial.adapter = adapter
 
-        // ✅ Pull to Refresh
         binding.swipeRefresh.setOnRefreshListener {
-            cargarHistorial(forceRefresh = true)
+            cargarHistorialLocal()
         }
 
-        cargarHistorial()
+        cargarHistorialLocal()
     }
 
-    private fun cargarHistorial(forceRefresh: Boolean = false) {
+    override fun onResume() {
+        super.onResume()
+        // ✅ Recargar cuando se vuelve a la pantalla (después de escanear)
+        cargarHistorialLocal()
+    }
+
+    private fun cargarHistorialLocal() {
         val usuarioId = prefsManager.obtenerUsuarioId()
         if (usuarioId == -1L) {
             binding.tvEmpty.visibility = View.VISIBLE
+            binding.tvEmpty.text = "Inicia sesión para ver historial"
             return
         }
 
         lifecycleScope.launch {
-            if (!forceRefresh) {
-                binding.progressBar.visibility = View.VISIBLE
-            }
+            binding.progressBar.visibility = View.VISIBLE
+            binding.swipeRefresh.isRefreshing = true
 
-            val result = try {
-                repository.obtenerHistorial(usuarioId)
-            } catch (e: IOException) {
-                mostrarHistorialLocal()
-                return@launch
-            } catch (e: HttpException) {
-                mostrarHistorialLocal()
-                return@launch
-            }
+            // ✅ Leer TODOS los análisis de la BD local
+            val analisisLocal = localRepository.obtenerTodosAnalisis()
+            Log.d(TAG, "Análisis encontrados: ${analisisLocal.size}")
+
+            // ✅ Leer TODOS los productos de la BD local
+            val productosLocal = localRepository.obtenerTodosProductos()
+            Log.d(TAG, "Productos encontrados: ${productosLocal.size}")
 
             binding.progressBar.visibility = View.GONE
             binding.swipeRefresh.isRefreshing = false
 
-            result.onSuccess { historial ->
-                if (historial.isEmpty()) {
-                    mostrarHistorialLocal()
-                } else {
-                    binding.tvEmpty.visibility = View.GONE
-                    binding.rvHistorial.visibility = View.VISIBLE
-                    adapter.submitList(historial)
+            if (analisisLocal.isEmpty()) {
+                Log.d(TAG, "No hay análisis, mostrando mensaje vacío")
+                binding.tvEmpty.visibility = View.VISIBLE
+                binding.tvEmpty.text = "No hay análisis realizados. Escanea un producto."
+                binding.rvHistorial.visibility = View.GONE
+            } else {
+                Log.d(TAG, "Mostrando ${analisisLocal.size} análisis en el historial")
+                binding.tvEmpty.visibility = View.GONE
+                binding.rvHistorial.visibility = View.VISIBLE
+
+                val historialLocal = analisisLocal.mapNotNull { analisis ->
+                    val codigoBarras = analisis[DatabaseHelper.COLUMN_CODIGO_BARRAS] as? String ?: return@mapNotNull null
+                    val producto = localRepository.obtenerProducto(codigoBarras)
+                    val nombreProducto = producto?.get(DatabaseHelper.COLUMN_NOMBRE_PRODUCTO) as? String ?: codigoBarras
+
+                    RecomendacionHistorial(
+                        id = (analisis[DatabaseHelper.COLUMN_ID] as Long),
+                        usuarioId = prefsManager.obtenerUsuarioId(),
+                        codigoBarras = codigoBarras,
+                        resultado = analisis[DatabaseHelper.COLUMN_CLASIFICACION] as? String ?: "REGULAR",
+                        motivo = analisis[DatabaseHelper.COLUMN_MENSAJE] as? String ?: "",
+                        fecha = analisis[DatabaseHelper.COLUMN_FECHA]?.toString() ?: ""
+                    )
                 }
-            }.onFailure { error ->
-                mostrarHistorialLocal()
-            }
-        }
-    }
 
-    private fun mostrarHistorialLocal() {
-        val analisisLocal = localRepository.obtenerTodosAnalisis()
+                Log.d(TAG, "Historial convertido: ${historialLocal.size} items")
+                adapter.submitList(historialLocal.reversed())
 
-        binding.progressBar.visibility = View.GONE
-        binding.swipeRefresh.isRefreshing = false
-
-        if (analisisLocal.isEmpty()) {
-            binding.tvEmpty.visibility = View.VISIBLE
-            binding.tvEmpty.text = "No hay análisis realizados. Escanea un producto."
-            binding.rvHistorial.visibility = View.GONE
-        } else {
-            binding.tvEmpty.visibility = View.GONE
-            binding.rvHistorial.visibility = View.VISIBLE
-
-            val historialLocal = analisisLocal.map { analisis ->
-                com.sylvie.app.data.models.RecomendacionHistorial(
-                    id = (analisis[DatabaseHelper.COLUMN_ID] as Long),
-                    usuarioId = prefsManager.obtenerUsuarioId(),
-                    codigoBarras = analisis[DatabaseHelper.COLUMN_CODIGO_BARRAS] as String,
-                    resultado = analisis[DatabaseHelper.COLUMN_CLASIFICACION] as String,
-                    motivo = analisis[DatabaseHelper.COLUMN_MENSAJE] as? String ?: "",
-                    fecha = analisis[DatabaseHelper.COLUMN_FECHA]?.toString() ?: ""
-                )
-            }
-            adapter.submitList(historialLocal.reversed())
-            if (analisisLocal.size > 0) {
-                Toast.makeText(requireContext(), "Mostrando datos locales (sin conexión)", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), "${historialLocal.size} productos en historial", Toast.LENGTH_SHORT).show()
             }
         }
     }

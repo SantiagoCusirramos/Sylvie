@@ -56,7 +56,6 @@ class RecommendationsFragment : Fragment() {
             binding.progressBar.visibility = View.VISIBLE
             binding.tvEmpty.visibility = View.GONE
 
-            // Obtener productos locales
             val productosLocal = localRepository.obtenerTodosProductos()
 
             if (productosLocal.isEmpty()) {
@@ -66,9 +65,6 @@ class RecommendationsFragment : Fragment() {
                 return@launch
             }
 
-            // Obtener restricciones del usuario desde BD local
-            // Nota: Las restricciones se guardan en la BD local cuando el usuario las agrega
-            // Para simplificar, usamos la lista de productos y generamos recomendaciones
             val recomendaciones = mutableListOf<RecomendacionItem>()
 
             for (productoMap in productosLocal) {
@@ -76,7 +72,6 @@ class RecommendationsFragment : Fragment() {
                 val nombre = productoMap[DatabaseHelper.COLUMN_NOMBRE_PRODUCTO] as String
                 val marca = productoMap[DatabaseHelper.COLUMN_MARCA] as? String ?: ""
 
-                // Obtener análisis del producto
                 val analisis = localRepository.obtenerAnalisisPorProducto(codigoBarras)
                 val puntuacion = if (analisis.isNotEmpty()) {
                     (analisis.first()[DatabaseHelper.COLUMN_PUNTUACION] as Long).toInt()
@@ -84,7 +79,6 @@ class RecommendationsFragment : Fragment() {
                     0
                 }
 
-                // Determinar resultado
                 val resultado = when {
                     puntuacion >= 80 -> "APTO"
                     puntuacion >= 60 -> "APTO"

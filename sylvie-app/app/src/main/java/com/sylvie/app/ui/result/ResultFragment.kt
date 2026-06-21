@@ -8,6 +8,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.fragment.findNavController
+import com.sylvie.app.R
 import com.sylvie.app.data.api.RetrofitInstance
 import com.sylvie.app.data.database.DatabaseHelper
 import com.sylvie.app.data.models.AnalisisRequest
@@ -19,6 +21,7 @@ import kotlinx.coroutines.launch
 import retrofit2.HttpException
 import java.io.IOException
 import android.util.Log
+import org.json.JSONObject
 
 class ResultFragment : Fragment() {
 
@@ -26,6 +29,10 @@ class ResultFragment : Fragment() {
     private val binding get() = _binding!!
     private lateinit var localRepository: LocalRepository
     private var codigoBarrasActual: String = ""
+
+    companion object {
+        private const val TAG = "ResultFragment"
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -43,9 +50,10 @@ class ResultFragment : Fragment() {
 
         codigoBarrasActual = arguments?.getString("codigoBarras") ?: ""
         if (codigoBarrasActual.isNotEmpty()) {
-            // Primero buscar en local
+            Log.d(TAG, "Escaneado código: $codigoBarrasActual")
             val analisisLocal = localRepository.obtenerAnalisisPorProducto(codigoBarrasActual)
             if (analisisLocal.isNotEmpty()) {
+                Log.d(TAG, "Análisis encontrado localmente")
                 val ultimoAnalisis = analisisLocal.first()
                 val analisis = AnalisisResponse(
                     codigoBarras = codigoBarrasActual,
@@ -56,7 +64,7 @@ class ResultFragment : Fragment() {
                 mostrarResultado(analisis)
                 return
             }
-            // Si no existe local, analizar desde servidor
+            Log.d(TAG, "Consultando servidor...")
             analizarProducto(codigoBarrasActual)
         }
     }
@@ -70,14 +78,16 @@ class ResultFragment : Fragment() {
 
                 if (response.isSuccessful) {
                     response.body()?.let { analisis ->
-                        // Guardar producto localmente
+                        Log.d(TAG, "Análisis exitoso")
+                        val nombreProducto = obtenerNombreProducto(codigoBarras)
+
                         localRepository.guardarProducto(
                             codigoBarras = codigoBarras,
-                            nombre = "Producto $codigoBarras",
+                            nombre = nombreProducto,
                             marca = null,
                             categoria = null
                         )
-                        // Guardar análisis en BD local
+
                         localRepository.guardarAnalisis(
                             codigoBarras = analisis.codigoBarras,
                             puntuacion = analisis.puntuacion,
@@ -87,22 +97,22 @@ class ResultFragment : Fragment() {
                         )
                         mostrarResultado(analisis)
                         Toast.makeText(requireContext(), "Producto guardado en historial", Toast.LENGTH_SHORT).show()
+
+                        // ✅ Navegar directamente al historial después de guardar
+                        findNavController().navigate(R.id.nav_history)
                     }
                 } else {
                     binding.progressBar.visibility = View.GONE
-                    // ✅ CORREGIDO: Mostrar diálogo para CUALQUIER error, incluyendo 400
+                    Log.w(TAG, "Error en análisis: ${response.code()}")
                     when (response.code()) {
-                        400, 404 -> {
-                            Log.d("ResultFragment", "Producto no encontrado (HTTP ${response.code()})")
-                            mostrarDialogoCrearProducto(codigoBarras)
-                        }
+                        400, 404 -> mostrarDialogoCrearProducto(codigoBarras)
                         500 -> {
-                            Toast.makeText(requireContext(), "Error interno del servidor. Intenta más tarde.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(requireContext(), "Error interno del servidor", Toast.LENGTH_LONG).show()
                             binding.tvMensaje.text = "Error en el servidor"
                         }
                         else -> {
-                            Toast.makeText(requireContext(), "Ocurrió un error inesperado (${response.code()})", Toast.LENGTH_SHORT).show()
-                            binding.tvMensaje.text = "Error ${response.code()}"
+                            Toast.makeText(requireContext(), "Error inesperado", Toast.LENGTH_SHORT).show()
+                            binding.tvMensaje.text = "Error inesperado"
                         }
                     }
                 }
@@ -110,24 +120,11 @@ class ResultFragment : Fragment() {
                 binding.progressBar.visibility = View.GONE
                 Toast.makeText(requireContext(), "Sin conexión a internet", Toast.LENGTH_LONG).show()
                 binding.tvMensaje.text = "Sin conexión"
-                // Guardar localmente para intentar después
-                localRepository.guardarAnalisis(
-                    codigoBarras = codigoBarras,
-                    puntuacion = 0,
-                    clasificacion = "PENDIENTE",
-                    mensaje = "Sin conexión. Se sincronizará automáticamente.",
-                    sincronizado = 0
-                )
             } catch (e: HttpException) {
                 binding.progressBar.visibility = View.GONE
-                Log.e("ResultFragment", "HTTP Error: ${e.code()} - ${e.message}")
-                // ✅ CORREGIDO: Mostrar diálogo para 400 y 404
+                Log.e(TAG, "HTTP Error: ${e.code()}")
                 when (e.code()) {
                     400, 404 -> mostrarDialogoCrearProducto(codigoBarras)
-                    500 -> {
-                        Toast.makeText(requireContext(), "Error del servidor", Toast.LENGTH_SHORT).show()
-                        binding.tvMensaje.text = "Error del servidor"
-                    }
                     else -> {
                         Toast.makeText(requireContext(), "Error de comunicación", Toast.LENGTH_SHORT).show()
                         binding.tvMensaje.text = "Error de comunicación"
@@ -135,7 +132,7 @@ class ResultFragment : Fragment() {
                 }
             } catch (e: Exception) {
                 binding.progressBar.visibility = View.GONE
-                Log.e("ResultFragment", "Error: ${e.message}")
+                Log.e(TAG, "Error: ${e.message}")
                 Toast.makeText(requireContext(), "Error inesperado", Toast.LENGTH_SHORT).show()
                 binding.tvMensaje.text = "Error"
             } finally {
@@ -144,13 +141,30 @@ class ResultFragment : Fragment() {
         }
     }
 
+    private suspend fun obtenerNombreProducto(codigoBarras: String): String {
+        return try {
+            val response = RetrofitInstance.api.buscarProducto(codigoBarras)
+            if (response.isSuccessful && response.body() != null) {
+                response.body()!!.nombre
+            } else {
+                "Producto $codigoBarras"
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error al obtener nombre: ${e.message}")
+            "Producto $codigoBarras"
+        }
+    }
+
     private fun mostrarDialogoCrearProducto(codigoBarras: String) {
+        Log.d(TAG, "Mostrando diálogo para crear producto")
         val dialogBinding = DialogCrearProductoBinding.inflate(layoutInflater)
 
         val dialog = AlertDialog.Builder(requireContext())
             .setView(dialogBinding.root)
             .setCancelable(false)
             .create()
+
+        dialogBinding.tvDialogTitulo.text = "Nuevo Producto: $codigoBarras"
 
         dialogBinding.btnCancelar.setOnClickListener {
             dialog.dismiss()
@@ -163,33 +177,116 @@ class ResultFragment : Fragment() {
                 Toast.makeText(requireContext(), "El nombre del producto es obligatorio", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+
             val marca = dialogBinding.etMarca.text.toString().trim().takeIf { it.isNotEmpty() }
             val categoria = dialogBinding.etCategoria.text.toString().trim().takeIf { it.isNotEmpty() }
+            val ingredientesText = dialogBinding.etIngredientes.text.toString().trim()
+            val ingredientesList = if (ingredientesText.isNotEmpty()) {
+                ingredientesText.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            } else {
+                emptyList()
+            }
 
-            // Guardar producto localmente
-            localRepository.guardarProducto(codigoBarras, nombre, marca, categoria)
+            if (ingredientesList.isEmpty()) {
+                Toast.makeText(requireContext(), "Ingresa al menos un ingrediente", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
 
-            // Guardar análisis por defecto
-            val analisisManual = AnalisisResponse(
-                codigoBarras = codigoBarras,
-                puntuacion = 50,
-                clasificacion = "REGULAR",
-                mensaje = "Producto creado manualmente. Pendiente de análisis completo."
-            )
-            localRepository.guardarAnalisis(
-                codigoBarras = codigoBarras,
-                puntuacion = 50,
-                clasificacion = "REGULAR",
-                mensaje = analisisManual.mensaje,
-                sincronizado = 0
-            )
-
-            Toast.makeText(requireContext(), "Producto guardado en historial", Toast.LENGTH_SHORT).show()
-            dialog.dismiss()
-            mostrarResultado(analisisManual)
+            guardarProductoLocal(codigoBarras, nombre, marca, categoria, ingredientesList, dialog)
         }
 
         dialog.show()
+    }
+
+    private fun guardarProductoLocal(
+        codigoBarras: String,
+        nombre: String,
+        marca: String?,
+        categoria: String?,
+        ingredientes: List<String>,
+        dialog: AlertDialog
+    ) {
+        Log.d(TAG, "Guardando producto localmente: $nombre")
+
+        localRepository.guardarProducto(codigoBarras, nombre, marca, categoria)
+
+        val puntuacion = calcularPuntuacionLocal(ingredientes)
+        val clasificacion = determinarClasificacion(puntuacion)
+        val mensaje = "Producto con ${ingredientes.size} ingredientes. ${generarMensaje(clasificacion)}"
+
+        val analisisManual = AnalisisResponse(
+            codigoBarras = codigoBarras,
+            puntuacion = puntuacion,
+            clasificacion = clasificacion,
+            mensaje = mensaje
+        )
+
+        localRepository.guardarAnalisis(
+            codigoBarras = codigoBarras,
+            puntuacion = puntuacion,
+            clasificacion = clasificacion,
+            mensaje = mensaje,
+            sincronizado = 0
+        )
+
+        Toast.makeText(requireContext(), "Producto guardado: $nombre", Toast.LENGTH_LONG).show()
+        dialog.dismiss()
+        mostrarResultado(analisisManual)
+
+        // ✅ Navegar al historial después de guardar
+        findNavController().navigate(R.id.nav_history)
+    }
+
+    private fun calcularPuntuacionLocal(ingredientes: List<String>): Int {
+        val riesgoMap = mapOf(
+            "agua" to "BAJO",
+            "minerales" to "BAJO",
+            "sal" to "MEDIO",
+            "azúcar" to "MEDIO",
+            "parabenos" to "ALTO",
+            "sulfato" to "MEDIO",
+            "formaldehido" to "ALTO",
+            "gluten" to "ALTO",
+            "lactosa" to "ALTO"
+        )
+
+        var puntuacion = 100
+        var penalizacionAlto = 0
+        var penalizacionMedio = 0
+
+        for (ingrediente in ingredientes) {
+            val nombreLower = ingrediente.lowercase()
+            val riesgo = riesgoMap.entries.find { nombreLower.contains(it.key) }?.value ?: "BAJO"
+
+            when (riesgo) {
+                "ALTO" -> penalizacionAlto += 25
+                "MEDIO" -> penalizacionMedio += 10
+            }
+        }
+
+        puntuacion = puntuacion - penalizacionAlto - penalizacionMedio
+        return puntuacion.coerceIn(0, 100)
+    }
+
+    private fun determinarClasificacion(puntuacion: Int): String {
+        return when {
+            puntuacion >= 80 -> "BUENO"
+            puntuacion >= 60 -> "RIESGO_BAJO"
+            puntuacion >= 40 -> "REGULAR"
+            puntuacion >= 20 -> "RIESGO_ALTO"
+            else -> "MALO"
+        }
+    }
+
+    private fun generarMensaje(clasificacion: String): String {
+        return when (clasificacion) {
+            "BUENO" -> "Producto seguro, bajo riesgo para la salud"
+            "RIESGO_BAJO" -> "Producto aceptable, precaución mínima"
+            "REGULAR" -> "Producto con ingredientes cuestionables"
+            "RIESGO_ALTO" -> "Producto riesgoso, evitar su uso frecuente"
+            "MALO" -> "Producto dañino, no recomendado"
+            else -> "Análisis completado"
+        }
     }
 
     private fun mostrarResultado(analisis: AnalisisResponse) {
@@ -203,7 +300,6 @@ class ResultFragment : Fragment() {
             "REGULAR" -> binding.cardResult.setCardBackgroundColor(0xFFFFC107.toInt())
             "RIESGO_ALTO" -> binding.cardResult.setCardBackgroundColor(0xFFFF9800.toInt())
             "MALO" -> binding.cardResult.setCardBackgroundColor(0xFFF44336.toInt())
-            "PENDIENTE" -> binding.cardResult.setCardBackgroundColor(0xFF9E9E9E.toInt())
             else -> binding.cardResult.setCardBackgroundColor(0xFF9E9E9E.toInt())
         }
     }

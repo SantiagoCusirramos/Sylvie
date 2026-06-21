@@ -31,18 +31,12 @@ class RecommendationsAdapter : RecyclerView.Adapter<RecommendationsAdapter.ViewH
         RecyclerView.ViewHolder(binding.root) {
 
         fun bind(item: RecomendacionItem) {
-            // Mostrar nombre y marca
             binding.tvNombre.text = item.nombre
             binding.tvMarca.text = item.marca
-
-            // Mostrar puntuación y resultado
             binding.tvPuntuacion.text = "${item.puntuacion}/100"
             binding.tvResultado.text = item.resultado
-
-            // Mostrar motivo
             binding.tvMotivo.text = item.motivo
 
-            // Colores según resultado
             when (item.resultado) {
                 "APTO" -> {
                     binding.tvResultado.setTextColor(0xFF4CAF50.toInt())

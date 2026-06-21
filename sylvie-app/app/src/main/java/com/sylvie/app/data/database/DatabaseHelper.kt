@@ -5,12 +5,14 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 
 class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
     companion object {
         private const val DATABASE_NAME = "sylvie_local.db"
-        private const val DATABASE_VERSION = 2  // Versión actualizada
+        private const val DATABASE_VERSION = 4
+        private const val TAG = "DatabaseHelper"
 
         // Tablas
         const val TABLE_USUARIO = "usuario"
@@ -45,9 +47,10 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
     }
 
     override fun onCreate(db: SQLiteDatabase) {
-        // Tabla Usuario
+        Log.d(TAG, "onCreate: Creando base de datos local")
+
         val createUsuarioTable = """
-            CREATE TABLE $TABLE_USUARIO (
+            CREATE TABLE IF NOT EXISTS $TABLE_USUARIO (
                 $COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
                 $COLUMN_SERVER_ID INTEGER UNIQUE,
                 $COLUMN_NOMBRE TEXT NOT NULL,
@@ -55,9 +58,8 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             )
         """.trimIndent()
 
-        // Tabla Producto
         val createProductoTable = """
-            CREATE TABLE $TABLE_PRODUCTO (
+            CREATE TABLE IF NOT EXISTS $TABLE_PRODUCTO (
                 $COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
                 $COLUMN_CODIGO_BARRAS TEXT NOT NULL UNIQUE,
                 $COLUMN_NOMBRE_PRODUCTO TEXT NOT NULL,
@@ -67,30 +69,26 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             )
         """.trimIndent()
 
-        // Tabla Analisis
         val createAnalisisTable = """
-            CREATE TABLE $TABLE_ANALISIS (
+            CREATE TABLE IF NOT EXISTS $TABLE_ANALISIS (
                 $COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
                 $COLUMN_CODIGO_BARRAS TEXT NOT NULL,
                 $COLUMN_PUNTUACION INTEGER NOT NULL,
                 $COLUMN_CLASIFICACION TEXT NOT NULL,
                 $COLUMN_MENSAJE TEXT,
                 $COLUMN_FECHA INTEGER DEFAULT (strftime('%s', 'now')),
-                $COLUMN_SINCRONIZADO INTEGER DEFAULT 0,
-                FOREIGN KEY ($COLUMN_CODIGO_BARRAS) REFERENCES $TABLE_PRODUCTO($COLUMN_CODIGO_BARRAS)
+                $COLUMN_SINCRONIZADO INTEGER DEFAULT 0
             )
         """.trimIndent()
 
-        // Tabla Recomendacion
         val createRecomendacionTable = """
-            CREATE TABLE $TABLE_RECOMENDACION (
+            CREATE TABLE IF NOT EXISTS $TABLE_RECOMENDACION (
                 $COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
                 $COLUMN_CODIGO_BARRAS TEXT NOT NULL,
                 $COLUMN_RESULTADO TEXT NOT NULL,
                 $COLUMN_MOTIVO TEXT,
                 $COLUMN_FECHA INTEGER DEFAULT (strftime('%s', 'now')),
-                $COLUMN_SINCRONIZADO INTEGER DEFAULT 0,
-                FOREIGN KEY ($COLUMN_CODIGO_BARRAS) REFERENCES $TABLE_PRODUCTO($COLUMN_CODIGO_BARRAS)
+                $COLUMN_SINCRONIZADO INTEGER DEFAULT 0
             )
         """.trimIndent()
 
@@ -98,15 +96,19 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         db.execSQL(createProductoTable)
         db.execSQL(createAnalisisTable)
         db.execSQL(createRecomendacionTable)
+
+        Log.d(TAG, "onCreate: Tablas creadas correctamente")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        Log.d(TAG, "onUpgrade: Actualizando BD de $oldVersion a $newVersion")
         db.execSQL("DROP TABLE IF EXISTS $TABLE_RECOMENDACION")
         db.execSQL("DROP TABLE IF EXISTS $TABLE_ANALISIS")
         db.execSQL("DROP TABLE IF EXISTS $TABLE_PRODUCTO")
         db.execSQL("DROP TABLE IF EXISTS $TABLE_USUARIO")
         onCreate(db)
     }
+
 
     private fun cursorToMap(cursor: Cursor): Map<String, Any> {
         val result = mutableMapOf<String, Any>()
@@ -168,7 +170,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(COLUMN_MARCA, marca)
             put(COLUMN_CATEGORIA, categoria)
         }
-        return db.replace(TABLE_PRODUCTO, null, values) != -1L
+        return db.insert(TABLE_PRODUCTO, null, values) != -1L
     }
 
     fun existeProductoLocal(codigoBarras: String): Boolean {
