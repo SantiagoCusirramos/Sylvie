@@ -32,19 +32,28 @@ class HistoryAdapter : RecyclerView.Adapter<HistoryAdapter.ViewHolder>() {
         RecyclerView.ViewHolder(binding.root) {
 
         fun bind(item: RecomendacionHistorial) {
-            // ✅ Mostrar información en el historial
-            binding.tvNombre.text = item.codigoBarras  // Por ahora mostrar código
+            // ✅ Mostrar el nombre del producto
+            binding.tvNombre.text = item.nombre
             binding.tvCodigo.text = "Código: ${item.codigoBarras}"
             binding.tvResultado.text = item.resultado
             binding.tvMotivo.text = item.motivo
             binding.tvFecha.text = item.fecha
+
+            // ✅ Mostrar icono de alerta si hay restricción
+            if (item.tieneAlerta) {
+                binding.tvAlerta.visibility = android.view.View.VISIBLE
+                binding.tvAlerta.text = "⚠️"
+            } else {
+                binding.tvAlerta.visibility = android.view.View.GONE
+            }
 
             when (item.resultado) {
                 "BUENO" -> binding.tvResultado.setTextColor(0xFF4CAF50.toInt())
                 "RIESGO_BAJO" -> binding.tvResultado.setTextColor(0xFF8BC34A.toInt())
                 "REGULAR" -> binding.tvResultado.setTextColor(0xFFFFC107.toInt())
                 "RIESGO_ALTO" -> binding.tvResultado.setTextColor(0xFFFF9800.toInt())
-                "MALO" -> binding.tvResultado.setTextColor(0xFFF44336.toInt())
+                "MALO", "NO_APTO" -> binding.tvResultado.setTextColor(0xFFF44336.toInt())
+                "USAR_CON_PRECAUCION" -> binding.tvResultado.setTextColor(0xFFFF9800.toInt())
                 else -> binding.tvResultado.setTextColor(0xFF9E9E9E.toInt())
             }
         }

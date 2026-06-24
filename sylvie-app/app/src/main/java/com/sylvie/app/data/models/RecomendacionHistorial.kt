@@ -6,5 +6,7 @@ data class RecomendacionHistorial(
     val codigoBarras: String,
     val resultado: String,
     val motivo: String,
-    val fecha: String
+    val fecha: String,
+    val nombre: String = codigoBarras,
+    val tieneAlerta: Boolean = false
 )

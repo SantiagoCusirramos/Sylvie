@@ -11,7 +11,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
     companion object {
         private const val DATABASE_NAME = "sylvie_local.db"
-        private const val DATABASE_VERSION = 4
+        private const val DATABASE_VERSION = 5
         private const val TAG = "DatabaseHelper"
 
         // Tablas
@@ -19,6 +19,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         const val TABLE_PRODUCTO = "producto"
         const val TABLE_ANALISIS = "analisis"
         const val TABLE_RECOMENDACION = "recomendacion"
+        const val TABLE_INGREDIENTE = "ingrediente"
 
         // Columnas comunes
         const val COLUMN_ID = "id"
@@ -44,6 +45,10 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         // Tabla Recomendacion
         const val COLUMN_RESULTADO = "resultado"
         const val COLUMN_MOTIVO = "motivo"
+
+        // Tabla Ingrediente
+        const val COLUMN_INGREDIENTE_NOMBRE = "nombre"
+        const val COLUMN_NIVEL_RIESGO = "nivel_riesgo"
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -92,16 +97,28 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             )
         """.trimIndent()
 
+        val createIngredienteTable = """
+            CREATE TABLE IF NOT EXISTS $TABLE_INGREDIENTE (
+                $COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                $COLUMN_CODIGO_BARRAS TEXT NOT NULL,
+                $COLUMN_INGREDIENTE_NOMBRE TEXT NOT NULL,
+                $COLUMN_NIVEL_RIESGO TEXT,
+                FOREIGN KEY ($COLUMN_CODIGO_BARRAS) REFERENCES $TABLE_PRODUCTO($COLUMN_CODIGO_BARRAS)
+            )
+        """.trimIndent()
+
         db.execSQL(createUsuarioTable)
         db.execSQL(createProductoTable)
         db.execSQL(createAnalisisTable)
         db.execSQL(createRecomendacionTable)
+        db.execSQL(createIngredienteTable)
 
         Log.d(TAG, "onCreate: Tablas creadas correctamente")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         Log.d(TAG, "onUpgrade: Actualizando BD de $oldVersion a $newVersion")
+        db.execSQL("DROP TABLE IF EXISTS $TABLE_INGREDIENTE")
         db.execSQL("DROP TABLE IF EXISTS $TABLE_RECOMENDACION")
         db.execSQL("DROP TABLE IF EXISTS $TABLE_ANALISIS")
         db.execSQL("DROP TABLE IF EXISTS $TABLE_PRODUCTO")
@@ -109,16 +126,32 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         onCreate(db)
     }
 
-
+    // ✅ Función CORREGIDA con manejo de nulos
     private fun cursorToMap(cursor: Cursor): Map<String, Any> {
         val result = mutableMapOf<String, Any>()
         for (i in 0 until cursor.columnCount) {
             val columnName = cursor.getColumnName(i)
             when (cursor.getType(i)) {
-                Cursor.FIELD_TYPE_INTEGER -> result[columnName] = cursor.getLong(i)
-                Cursor.FIELD_TYPE_FLOAT -> result[columnName] = cursor.getDouble(i)
-                Cursor.FIELD_TYPE_STRING -> result[columnName] = cursor.getString(i)
-                else -> result[columnName] = cursor.getString(i)
+                Cursor.FIELD_TYPE_INTEGER -> {
+                    if (!cursor.isNull(i)) {
+                        result[columnName] = cursor.getLong(i)
+                    }
+                }
+                Cursor.FIELD_TYPE_FLOAT -> {
+                    if (!cursor.isNull(i)) {
+                        result[columnName] = cursor.getDouble(i)
+                    }
+                }
+                Cursor.FIELD_TYPE_STRING -> {
+                    cursor.getString(i)?.let { result[columnName] = it }
+                }
+                Cursor.FIELD_TYPE_NULL -> {
+                    // No hacer nada, omitir valores nulos
+                }
+                else -> {
+                    // Otros tipos, intentar obtener como String
+                    cursor.getString(i)?.let { result[columnName] = it }
+                }
             }
         }
         return result
@@ -129,6 +162,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         while (cursor.moveToNext()) {
             list.add(cursorToMap(cursor))
         }
+        cursor.close()
         return list
     }
 
@@ -205,7 +239,34 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
     fun obtenerTodosProductos(): List<Map<String, Any>> {
         val db = readableDatabase
         val cursor = db.query(TABLE_PRODUCTO, null, null, null, null, null, "$COLUMN_FECHA DESC")
-        return cursorToList(cursor).also { cursor.close() }
+        return cursorToList(cursor)
+    }
+
+    // ========== INGREDIENTES ==========
+    fun guardarIngrediente(codigoBarras: String, nombre: String, nivelRiesgo: String): Boolean {
+        val db = writableDatabase
+        val values = ContentValues().apply {
+            put(COLUMN_CODIGO_BARRAS, codigoBarras)
+            put(COLUMN_INGREDIENTE_NOMBRE, nombre)
+            put(COLUMN_NIVEL_RIESGO, nivelRiesgo)
+        }
+        return db.insert(TABLE_INGREDIENTE, null, values) != -1L
+    }
+
+    fun obtenerIngredientes(codigoBarras: String): List<Map<String, Any>> {
+        val db = readableDatabase
+        val cursor = db.query(
+            TABLE_INGREDIENTE, null,
+            "$COLUMN_CODIGO_BARRAS = ?", arrayOf(codigoBarras),
+            null, null, null
+        )
+        return cursorToList(cursor)
+    }
+
+    fun obtenerTodosIngredientes(): List<Map<String, Any>> {
+        val db = readableDatabase
+        val cursor = db.query(TABLE_INGREDIENTE, null, null, null, null, null, null)
+        return cursorToList(cursor)
     }
 
     // ========== ANALISIS ==========
@@ -228,13 +289,13 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             "$COLUMN_CODIGO_BARRAS = ?", arrayOf(codigoBarras),
             null, null, "$COLUMN_FECHA DESC"
         )
-        return cursorToList(cursor).also { cursor.close() }
+        return cursorToList(cursor)
     }
 
     fun obtenerTodosAnalisis(): List<Map<String, Any>> {
         val db = readableDatabase
         val cursor = db.query(TABLE_ANALISIS, null, null, null, null, null, "$COLUMN_FECHA DESC")
-        return cursorToList(cursor).also { cursor.close() }
+        return cursorToList(cursor)
     }
 
     fun obtenerAnalisisPendientes(): List<Map<String, Any>> {
@@ -244,7 +305,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             "$COLUMN_SINCRONIZADO = 0", null,
             null, null, "$COLUMN_FECHA ASC"
         )
-        return cursorToList(cursor).also { cursor.close() }
+        return cursorToList(cursor)
     }
 
     fun marcarAnalisisSincronizado(id: Long) {
@@ -270,6 +331,6 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
     fun obtenerRecomendaciones(): List<Map<String, Any>> {
         val db = readableDatabase
         val cursor = db.query(TABLE_RECOMENDACION, null, null, null, null, null, "$COLUMN_FECHA DESC")
-        return cursorToList(cursor).also { cursor.close() }
+        return cursorToList(cursor)
     }
 }

@@ -14,7 +14,6 @@ import com.sylvie.app.data.models.RecomendacionHistorial
 import com.sylvie.app.data.repository.LocalRepository
 import com.sylvie.app.databinding.FragmentHistoryBinding
 import com.sylvie.app.utils.SharedPrefsManager
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import android.util.Log
 
@@ -58,7 +57,6 @@ class HistoryFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        // ✅ Recargar cuando se vuelve a la pantalla (después de escanear)
         cargarHistorialLocal()
     }
 
@@ -74,39 +72,50 @@ class HistoryFragment : Fragment() {
             binding.progressBar.visibility = View.VISIBLE
             binding.swipeRefresh.isRefreshing = true
 
-            // ✅ Leer TODOS los análisis de la BD local
             val analisisLocal = localRepository.obtenerTodosAnalisis()
             Log.d(TAG, "Análisis encontrados: ${analisisLocal.size}")
-
-            // ✅ Leer TODOS los productos de la BD local
-            val productosLocal = localRepository.obtenerTodosProductos()
-            Log.d(TAG, "Productos encontrados: ${productosLocal.size}")
 
             binding.progressBar.visibility = View.GONE
             binding.swipeRefresh.isRefreshing = false
 
             if (analisisLocal.isEmpty()) {
-                Log.d(TAG, "No hay análisis, mostrando mensaje vacío")
+                Log.d(TAG, "No hay análisis")
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text = "No hay análisis realizados. Escanea un producto."
                 binding.rvHistorial.visibility = View.GONE
             } else {
-                Log.d(TAG, "Mostrando ${analisisLocal.size} análisis en el historial")
+                Log.d(TAG, "Mostrando ${analisisLocal.size} análisis")
                 binding.tvEmpty.visibility = View.GONE
                 binding.rvHistorial.visibility = View.VISIBLE
 
                 val historialLocal = analisisLocal.mapNotNull { analisis ->
                     val codigoBarras = analisis[DatabaseHelper.COLUMN_CODIGO_BARRAS] as? String ?: return@mapNotNull null
+
+                    // ✅ Obtener nombre del producto desde la BD local
                     val producto = localRepository.obtenerProducto(codigoBarras)
-                    val nombreProducto = producto?.get(DatabaseHelper.COLUMN_NOMBRE_PRODUCTO) as? String ?: codigoBarras
+                    val nombreProducto = if (producto != null) {
+                        producto[DatabaseHelper.COLUMN_NOMBRE_PRODUCTO] as? String ?: codigoBarras
+                    } else {
+                        codigoBarras
+                    }
+
+                    // ✅ Obtener el mensaje del análisis (que puede contener alertas de restricciones)
+                    val mensaje = analisis[DatabaseHelper.COLUMN_MENSAJE] as? String ?: ""
+
+                    // Detectar si hay alertas de restricciones en el mensaje
+                    val tieneAlerta = mensaje.contains("ALERGIA") ||
+                            mensaje.contains("INTOLERANCIA") ||
+                            mensaje.contains("PREFERENCIA")
 
                     RecomendacionHistorial(
                         id = (analisis[DatabaseHelper.COLUMN_ID] as Long),
                         usuarioId = prefsManager.obtenerUsuarioId(),
                         codigoBarras = codigoBarras,
                         resultado = analisis[DatabaseHelper.COLUMN_CLASIFICACION] as? String ?: "REGULAR",
-                        motivo = analisis[DatabaseHelper.COLUMN_MENSAJE] as? String ?: "",
-                        fecha = analisis[DatabaseHelper.COLUMN_FECHA]?.toString() ?: ""
+                        motivo = mensaje,
+                        fecha = analisis[DatabaseHelper.COLUMN_FECHA]?.toString() ?: "",
+                        nombre = nombreProducto,
+                        tieneAlerta = tieneAlerta  // ✅ Nuevo campo para mostrar alerta en el historial
                     )
                 }
 

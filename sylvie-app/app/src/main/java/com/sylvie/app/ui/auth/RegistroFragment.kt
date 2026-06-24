@@ -82,10 +82,14 @@ class RegistroFragment : Fragment() {
                 prefsManager.guardarUsuarioId(usuario.id)
 
                 Toast.makeText(requireContext(), "Registro exitoso. Inicia sesión.", Toast.LENGTH_LONG).show()
-                // ✅ CORREGIDO: Volver al Login en lugar de ir directamente al Main
                 findNavController().navigateUp()
             }.onFailure { error ->
-                Toast.makeText(requireContext(), "Error: ${error.message}", Toast.LENGTH_SHORT).show()
+                val mensaje = when {
+                    error.message?.contains("email ya está registrado") == true -> "El email ya está registrado"
+                    error.message?.contains("400") == true -> "Error en el registro. Verifica tus datos."
+                    else -> "Error: ${error.message}"
+                }
+                Toast.makeText(requireContext(), mensaje, Toast.LENGTH_SHORT).show()
             }
         }
     }

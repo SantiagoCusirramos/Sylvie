@@ -60,7 +60,7 @@ public class AnalisisService {
 
     private int calcularPuntuacion(java.util.List<IngredienteDTO> ingredientes) {
         if (ingredientes == null || ingredientes.isEmpty()) {
-            return 50; // Puntuación neutral si no hay ingredientes
+            return 50;
         }
 
         int puntuacion = 100;
@@ -78,7 +78,6 @@ public class AnalisisService {
                 case "MEDIO":
                     penalizacionMedio += 10;
                     break;
-                // BAJO no resta
             }
         }
 

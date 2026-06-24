@@ -10,7 +10,6 @@ class LocalRepository(context: Context) {
     private val TAG = "LocalRepository"
 
     init {
-        // Forzar creación de la base de datos al instanciar el repositorio
         try {
             val db = dbHelper.writableDatabase
             Log.d(TAG, "Base de datos creada/abierta correctamente")
@@ -33,6 +32,14 @@ class LocalRepository(context: Context) {
     fun obtenerProducto(codigoBarras: String) = dbHelper.obtenerProducto(codigoBarras)
 
     fun obtenerTodosProductos() = dbHelper.obtenerTodosProductos()
+
+    // ========== INGREDIENTES ==========
+    fun guardarIngrediente(codigoBarras: String, nombre: String, nivelRiesgo: String) =
+        dbHelper.guardarIngrediente(codigoBarras, nombre, nivelRiesgo)
+
+    fun obtenerIngredientes(codigoBarras: String) = dbHelper.obtenerIngredientes(codigoBarras)
+
+    fun obtenerTodosIngredientes() = dbHelper.obtenerTodosIngredientes()
 
     // ========== ANALISIS ==========
     fun guardarAnalisis(
