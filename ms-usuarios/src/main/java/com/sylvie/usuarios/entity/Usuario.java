@@ -1,6 +1,7 @@
 package com.sylvie.usuarios.entity;
 
 import jakarta.persistence.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import java.time.LocalDateTime;
 
@@ -19,6 +20,8 @@ public class Usuario {
     @Column(nullable = false, unique = true)
     private String email;
 
+    /** Hash BCrypt: nunca se serializa en las respuestas. */
+    @JsonIgnore
     @Column(nullable = false)
     private String password;
 

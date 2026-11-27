@@ -6,5 +6,6 @@ import java.util.List;
 
 public interface RecomendacionRepository extends JpaRepository<Recomendacion, Long> {
     List<Recomendacion> findByUsuarioId(Long usuarioId);
+    List<Recomendacion> findByUsuarioIdOrderByFechaDesc(Long usuarioId);
     List<Recomendacion> findByUsuarioIdAndCodigoBarras(Long usuarioId, String codigoBarras);
 }

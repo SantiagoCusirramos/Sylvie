@@ -5,7 +5,14 @@ import com.sylvie.recomendaciones.entity.Recomendacion;
 import com.sylvie.recomendaciones.repository.RecomendacionRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.Objects;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -22,75 +29,49 @@ public class RecomendacionService {
     @Value("${ms.analisis.url:http://ms-analisis:8083}")
     private String analisisUrl;
 
-    public RecomendacionService(RecomendacionRepository recomendacionRepository) {
-        this.restTemplate = new RestTemplate();
+    @Value("${ms.productos.url:http://ms-productos:8081}")
+    private String productosUrl;
+
+    public RecomendacionService(RecomendacionRepository recomendacionRepository, RestTemplate restTemplate) {
+        this.restTemplate = restTemplate;
         this.recomendacionRepository = recomendacionRepository;
     }
 
     public RecomendacionResponseDTO generarRecomendacion(RecomendacionRequestDTO request) {
         Long usuarioId = request.getUsuarioId();
-        String codigoBarras = request.getCodigoBarras();
-
-        // 1. Obtener restricciones del usuario desde ms-usuarios
-        String urlRestricciones = usuariosUrl + "/api/usuarios/restricciones/" + usuarioId;
-        List<RestriccionDTO> restricciones;
-        try {
-            RestriccionDTO[] restriccionesArray = restTemplate.getForObject(urlRestricciones, RestriccionDTO[].class);
-            restricciones = restriccionesArray != null ? List.of(restriccionesArray) : List.of();
-        } catch (Exception e) {
-            throw new RuntimeException("Error al consultar restricciones del usuario: " + e.getMessage());
+        String codigoBarras = request.getCodigoBarras() == null ? "" : request.getCodigoBarras().trim();
+        if (usuarioId == null || codigoBarras.isEmpty()) {
+            throw new IllegalArgumentException("usuarioId y codigoBarras son obligatorios");
         }
 
-        // 2. Obtener análisis del producto desde ms-analisis
-        String urlAnalisis = analisisUrl + "/api/analisis/analizar";
-        AnalisisRequestDTO analisisRequest = new AnalisisRequestDTO();
-        analisisRequest.setCodigoBarras(codigoBarras);
+        List<RestriccionDTO> restricciones = obtenerRestricciones(usuarioId);
+        AnalisisResultadoDTO analisis = obtenerAnalisis(codigoBarras);
+        List<String> ingredientes = obtenerIngredientes(codigoBarras);
 
-        AnalisisResultadoDTO analisis;
-        try {
-            analisis = restTemplate.postForObject(urlAnalisis, analisisRequest, AnalisisResultadoDTO.class);
-            if (analisis == null) {
-                throw new RuntimeException("No se pudo obtener el análisis del producto");
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Error al consultar ms-analisis: " + e.getMessage());
-        }
-
-        // 3. Evaluar si el producto contiene ingredientes restringidos
-        boolean tieneAlergia = false;
-        boolean tieneIntolerancia = false;
-        String ingredienteProblema = null;
-
-        // Nota: Para una implementación completa, necesitaríamos obtener los ingredientes
-        // del producto desde ms-productos. Por simplicidad, asumimos que la verificación
-        // se hace con la información disponible.
-        // En producción, habría que consultar ms-productos para obtener ingredientes.
-
-        for (RestriccionDTO restriccion : restricciones) {
-            // Por ahora usamos lógica simplificada
-            if (restriccion.getTipo().equals("ALERGIA")) {
-                tieneAlergia = true;
-                ingredienteProblema = restriccion.getIngrediente();
-                break;
-            }
-            if (restriccion.getTipo().equals("INTOLERANCIA")) {
-                tieneIntolerancia = true;
-                ingredienteProblema = restriccion.getIngrediente();
+        // Restricciones del usuario que el producto realmente contiene
+        String alergia = null;
+        String intolerancia = null;
+        List<String> preferencias = new ArrayList<>();
+        for (RestriccionDTO r : restricciones) {
+            String encontrado = buscarIngrediente(ingredientes, r.getIngrediente());
+            if (encontrado == null || r.getTipo() == null) continue;
+            switch (r.getTipo().toUpperCase(Locale.ROOT)) {
+                case "ALERGIA" -> { if (alergia == null) alergia = encontrado; }
+                case "INTOLERANCIA" -> { if (intolerancia == null) intolerancia = encontrado; }
+                case "PREFERENCIA" -> preferencias.add(encontrado);
+                default -> { }
             }
         }
 
-        // 4. Determinar resultado basado en puntuación y restricciones
+        int puntuacion = analisis.getPuntuacion() == null ? 0 : analisis.getPuntuacion();
         String resultado;
         String motivo;
-        int puntuacion = analisis.getPuntuacion();
-        String clasificacion = analisis.getClasificacion();
-
-        if (tieneAlergia) {
+        if (alergia != null) {
             resultado = "NO_APTO";
-            motivo = "Contiene ingrediente al que eres alérgico: " + ingredienteProblema;
-        } else if (tieneIntolerancia) {
+            motivo = "Contiene un ingrediente al que eres alérgico: " + alergia;
+        } else if (intolerancia != null) {
             resultado = "USAR_CON_PRECAUCION";
-            motivo = "Contiene ingrediente que puede causar intolerancia: " + ingredienteProblema;
+            motivo = "Contiene un ingrediente que puede causarte intolerancia: " + intolerancia;
         } else if (puntuacion >= 80) {
             resultado = "APTO";
             motivo = "Producto de alta calidad, seguro para tu perfil";
@@ -107,8 +88,10 @@ public class RecomendacionService {
             resultado = "NO_APTO";
             motivo = "Producto dañino, no recomendado para ningún perfil";
         }
+        if (!preferencias.isEmpty()) {
+            motivo += ". Contiene ingredientes que prefieres evitar: " + String.join(", ", preferencias);
+        }
 
-        // 5. Guardar recomendación en BD
         Recomendacion recomendacion = new Recomendacion();
         recomendacion.setUsuarioId(usuarioId);
         recomendacion.setCodigoBarras(codigoBarras);
@@ -116,10 +99,78 @@ public class RecomendacionService {
         recomendacion.setMotivo(motivo);
         recomendacionRepository.save(recomendacion);
 
-        return new RecomendacionResponseDTO(resultado, motivo, puntuacion, clasificacion);
+        return new RecomendacionResponseDTO(resultado, motivo, puntuacion, analisis.getClasificacion());
     }
 
     public List<Recomendacion> obtenerHistorial(Long usuarioId) {
-        return recomendacionRepository.findByUsuarioId(usuarioId);
+        return recomendacionRepository.findByUsuarioIdOrderByFechaDesc(usuarioId);
+    }
+
+    // -------------------------------------------------------------------------
+    // Llamadas a otros microservicios
+    // -------------------------------------------------------------------------
+
+    private List<RestriccionDTO> obtenerRestricciones(Long usuarioId) {
+        try {
+            RestriccionDTO[] arr = restTemplate.getForObject(
+                usuariosUrl + "/api/usuarios/restricciones/{id}", RestriccionDTO[].class, usuarioId);
+            return arr != null ? List.of(arr) : List.of();
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new IllegalArgumentException("Usuario no encontrado: " + usuarioId);
+        } catch (RestClientException e) {
+            throw new IllegalStateException("El servicio de usuarios no está disponible", e);
+        }
+    }
+
+    private AnalisisResultadoDTO obtenerAnalisis(String codigoBarras) {
+        AnalisisRequestDTO req = new AnalisisRequestDTO();
+        req.setCodigoBarras(codigoBarras);
+        try {
+            AnalisisResultadoDTO analisis = restTemplate.postForObject(
+                analisisUrl + "/api/analisis/analizar", req, AnalisisResultadoDTO.class);
+            if (analisis == null) throw new ProductoNoEncontradoException(codigoBarras);
+            return analisis;
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new ProductoNoEncontradoException(codigoBarras);
+        } catch (RestClientException e) {
+            throw new IllegalStateException("El servicio de análisis no está disponible", e);
+        }
+    }
+
+    private List<String> obtenerIngredientes(String codigoBarras) {
+        try {
+            ProductoDTO producto = restTemplate.getForObject(
+                productosUrl + "/api/productos/barras/{codigo}", ProductoDTO.class, codigoBarras);
+            if (producto == null || producto.getIngredientes() == null) return List.of();
+            return producto.getIngredientes().stream()
+                .map(ProductoDTO.IngredienteDTO::getNombre)
+                .filter(Objects::nonNull)
+                .toList();
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new ProductoNoEncontradoException(codigoBarras);
+        } catch (RestClientException e) {
+            throw new IllegalStateException("El servicio de productos no está disponible", e);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Coincidencia de ingredientes
+    // -------------------------------------------------------------------------
+
+    /** Devuelve el ingrediente del producto que coincide con la restricción, o null. */
+    static String buscarIngrediente(List<String> ingredientes, String restriccion) {
+        if (restriccion == null || restriccion.isBlank()) return null;
+        String buscado = normalizar(restriccion);
+        for (String ing : ingredientes) {
+            if (normalizar(ing).contains(buscado)) return ing;
+        }
+        return null;
+    }
+
+    /** Minúsculas y sin tildes: "Maní" == "mani", "Azúcar" == "azucar". */
+    static String normalizar(String texto) {
+        return Normalizer.normalize(texto.trim(), Normalizer.Form.NFD)
+            .replaceAll("\\p{M}", "")
+            .toLowerCase(Locale.ROOT);
     }
 }

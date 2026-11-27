@@ -6,5 +6,5 @@ import java.util.List;
 
 public interface RestriccionRepository extends JpaRepository<Restriccion, Long> {
     List<Restriccion> findByUsuarioId(Long usuarioId);
-    void deleteByUsuarioIdAndIngrediente(Long usuarioId, String ingrediente);
+    long deleteByUsuarioIdAndIngrediente(Long usuarioId, String ingrediente);
 }

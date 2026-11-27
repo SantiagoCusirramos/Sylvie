@@ -3,6 +3,7 @@ package com.sylvie.analisis.controller;
 import com.sylvie.analisis.dto.AnalisisRequestDTO;
 import com.sylvie.analisis.dto.AnalisisResponseDTO;
 import com.sylvie.analisis.service.AnalisisService;
+import com.sylvie.analisis.service.ProductoNoEncontradoException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,10 +22,13 @@ public class AnalisisController {
     @PostMapping("/analizar")
     public ResponseEntity<?> analizarProducto(@RequestBody AnalisisRequestDTO request) {
         try {
-            AnalisisResponseDTO response = analisisService.analizarProducto(request);
-            return ResponseEntity.ok(response);
-        } catch (RuntimeException e) {
+            return ResponseEntity.ok(analisisService.analizarProducto(request));
+        } catch (ProductoNoEncontradoException e) {
+            return ResponseEntity.status(404).body(e.getMessage());
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(503).body(e.getMessage());
         }
     }
 

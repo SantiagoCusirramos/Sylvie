@@ -8,6 +8,8 @@ import com.sylvie.analisis.entity.Analisis;
 import com.sylvie.analisis.repository.AnalisisRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 @Service
@@ -19,33 +21,40 @@ public class AnalisisService {
     @Value("${ms.productos.url:http://ms-productos:8081}")
     private String productosUrl;
 
-    public AnalisisService(AnalisisRepository analisisRepository) {
-        this.restTemplate = new RestTemplate();
+    public AnalisisService(AnalisisRepository analisisRepository, RestTemplate restTemplate) {
+        this.restTemplate = restTemplate;
         this.analisisRepository = analisisRepository;
     }
 
     public AnalisisResponseDTO analizarProducto(AnalisisRequestDTO request) {
-        String codigoBarras = request.getCodigoBarras();
+        String codigoBarras = request.getCodigoBarras() == null ? "" : request.getCodigoBarras().trim();
+        if (codigoBarras.isEmpty()) {
+            throw new IllegalArgumentException("El código de barras es obligatorio");
+        }
 
         // 1. Consultar a ms-productos para obtener el producto y sus ingredientes
-        String url = productosUrl + "/api/productos/barras/" + codigoBarras;
         ProductoDTO producto;
-
         try {
-            producto = restTemplate.getForObject(url, ProductoDTO.class);
-            if (producto == null) {
-                throw new RuntimeException("Producto no encontrado");
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Error al consultar ms-productos: " + e.getMessage());
+            producto = restTemplate.getForObject(
+                productosUrl + "/api/productos/barras/{codigo}", ProductoDTO.class, codigoBarras);
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new ProductoNoEncontradoException(codigoBarras);
+        } catch (RestClientException e) {
+            throw new IllegalStateException("El servicio de productos no está disponible", e);
+        }
+        if (producto == null) {
+            throw new ProductoNoEncontradoException(codigoBarras);
         }
 
         // 2. Calcular puntuación basada en nivel de riesgo de ingredientes
+        boolean sinIngredientes = producto.getIngredientes() == null || producto.getIngredientes().isEmpty();
         int puntuacion = calcularPuntuacion(producto.getIngredientes());
 
         // 3. Determinar clasificación
         String clasificacion = determinarClasificacion(puntuacion);
-        String mensaje = generarMensaje(clasificacion);
+        String mensaje = sinIngredientes
+            ? "Sin información de ingredientes para este producto: puntaje neutro"
+            : generarMensaje(clasificacion);
 
         // 4. Guardar análisis en BD
         Analisis analisis = new Analisis();

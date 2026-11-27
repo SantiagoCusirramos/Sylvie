@@ -3,6 +3,7 @@ package com.sylvie.recomendaciones.controller;
 import com.sylvie.recomendaciones.dto.RecomendacionRequestDTO;
 import com.sylvie.recomendaciones.dto.RecomendacionResponseDTO;
 import com.sylvie.recomendaciones.entity.Recomendacion;
+import com.sylvie.recomendaciones.service.ProductoNoEncontradoException;
 import com.sylvie.recomendaciones.service.RecomendacionService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -24,10 +25,13 @@ public class RecomendacionController {
     @PostMapping("/generar")
     public ResponseEntity<?> generarRecomendacion(@RequestBody RecomendacionRequestDTO request) {
         try {
-            RecomendacionResponseDTO response = recomendacionService.generarRecomendacion(request);
-            return ResponseEntity.ok(response);
-        } catch (RuntimeException e) {
+            return ResponseEntity.ok(recomendacionService.generarRecomendacion(request));
+        } catch (ProductoNoEncontradoException e) {
+            return ResponseEntity.status(404).body(e.getMessage());
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(503).body(e.getMessage());
         }
     }
 
