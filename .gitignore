@@ -1,0 +1,19 @@
+# Build
+target/
+build/
+.gradle/
+*.apk
+*.aab
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.kotlin/
+
+# Local config / secrets
+local.properties
+.env
+*.bak
+
+.DS_Store

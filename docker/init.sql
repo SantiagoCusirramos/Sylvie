@@ -54,7 +54,7 @@ CREATE SCHEMA IF NOT EXISTS analisis;
 
 CREATE TABLE IF NOT EXISTS analisis.analisis (
     id              BIGSERIAL PRIMARY KEY,
-    codigo_barras   VARCHAR(50) NOT NULL,
+    codigo_barras   VARCHAR(50) NOT NULL REFERENCES productos.producto(codigo_barras),
     puntuacion      INTEGER NOT NULL CHECK (puntuacion BETWEEN 0 AND 100),
     clasificacion   VARCHAR(30) NOT NULL CHECK (clasificacion IN (
                         'BUENO','RIESGO_BAJO','REGULAR','RIESGO_ALTO','MALO'
@@ -71,7 +71,7 @@ CREATE SCHEMA IF NOT EXISTS recomendaciones;
 CREATE TABLE IF NOT EXISTS recomendaciones.recomendacion (
     id              BIGSERIAL PRIMARY KEY,
     usuario_id      BIGINT NOT NULL,
-    codigo_barras   VARCHAR(50) NOT NULL,
+    codigo_barras   VARCHAR(50) NOT NULL REFERENCES productos.producto(codigo_barras),
     resultado       VARCHAR(30) NOT NULL CHECK (resultado IN (
                         'APTO','NO_APTO','USAR_CON_PRECAUCION'
                     )),
@@ -187,7 +187,7 @@ INSERT INTO productos.ingrediente (nombre, tipo, nivel_riesgo) VALUES
 ('Quaternium-15', 'Conservante', 'ALTO'),
 ('Imidazolidinyl Urea', 'Conservante', 'ALTO'),
 ('Bronopol', 'Conservante', 'ALTO'),
-('Triclosán (Antibacteriano)', 'Antibacteriano', 'ALTO'),
+-- ('Triclosán (Antibacteriano)', 'Antibacteriano', 'ALTO'),
 ('BHT', 'Antioxidante', 'ALTO'),
 ('BHA', 'Antioxidante', 'ALTO'),
 ('Ftalatos', 'Plastificante', 'ALTO'),
@@ -214,8 +214,7 @@ INSERT INTO productos.ingrediente (nombre, tipo, nivel_riesgo) VALUES
 ('Carmín', 'Colorante', 'ALTO'),
 ('Huevo', 'Proteína', 'ALTO'),
 ('Soya', 'Proteína', 'ALTO'),
-('Maní', 'Fruto Seco', 'ALTO');
-
+('Maní', 'Fruto Seco', 'ALTO'),
 ('Avellanas', 'Fruto Seco', 'BAJO'),
 ('Cacao Desgrasado', 'Cacao', 'BAJO'),
 ('Lecitina de Soja', 'Emulsionante', 'BAJO'),
@@ -227,16 +226,16 @@ INSERT INTO productos.ingrediente (nombre, tipo, nivel_riesgo) VALUES
 -- ==========================================
 INSERT INTO productos.producto (nombre, marca, categoria, codigo_barras, descripcion) VALUES
 -- BEBIDAS
-('Agua San Luis Sin Gas', 'San Luis', 'Bebidas', '7750182001199', 'Agua mineral sin gas 625ml'),
-('Agua Cielo Saborizada Naranja', 'Cielo', 'Bebidas', '151565291', 'Agua sabor naranja 600ml'),
-('Coca-Cola Original', 'Coca-Cola', 'Bebidas', '0710480006095', 'Bebida gaseosa 600ml'),
-('Inca Kola', 'Inca Kola', 'Bebidas', '7750182001687', 'Bebida gaseosa 2.5L'),
-('Sprite Limón', 'Sprite', 'Bebidas', '0710480006096', 'Bebida gaseosa limón 600ml'),
-('Fanta Naranja', 'Fanta', 'Bebidas', '0710480006097', 'Bebida gaseosa naranja 600ml'),
-('Agua San Luis Con Gas', 'San Luis', 'Bebidas', '7750182001198', 'Agua mineral con gas 625ml'),
-('Coca-Cola Zero', 'Coca-Cola', 'Bebidas', '0710480006098', 'Bebida gaseosa sin azúcar 600ml'),
-('Gatorade Lima Limón', 'Gatorade', 'Bebidas', '7750182001197', 'Bebida deportiva 500ml'),
-('Pepsi Cola', 'Pepsi', 'Bebidas', '0710480006099', 'Bebida gaseosa 600ml'),
+('Agua San Luis Sin Gas', 'San Luis', 'Bebidas', '7750182001229', 'Agua mineral sin gas 625ml'),
+('Agua Cielo Saborizada Naranja', 'Cielo', 'Bebidas', '7750670020985', 'Agua sabor naranja 600ml'),
+('Coca-Cola Original', 'Coca-Cola', 'Bebidas', '7750182006095', 'Bebida gaseosa 600ml'),
+('Inca Kola', 'Inca Kola', 'Bebidas', '7750182006088', 'Bebida gaseosa 2.5L'),
+('Sprite Limón', 'Sprite', 'Bebidas', '7501055311453', 'Bebida gaseosa limón 600ml'),
+('Fanta Naranja', 'Fanta', 'Bebidas', '8901764022272', 'Bebida gaseosa naranja 600ml'),
+('Agua San Luis Con Gas', 'San Luis', 'Bebidas', '7750182007269', 'Agua mineral con gas 625ml'),
+('Coca-Cola Zero', 'Coca-Cola', 'Bebidas', '5449000131836', 'Bebida gaseosa sin azúcar 600ml'),
+('Gatorade', 'Gatorade', 'Bebidas', '7702192224051', 'Bebida deportiva 500ml'),
+('Pepsi Cola', 'Pepsi', 'Bebidas', '7751580000883', 'Bebida gaseosa 600ml'),
 
 -- LÁCTEOS
 ('Leche Gloria Entera', 'Gloria', 'Lácteos', '7750513000001', 'Leche entera pasteurizada 1L'),
@@ -281,7 +280,8 @@ INSERT INTO productos.producto (nombre, marca, categoria, codigo_barras, descrip
 -- PRODUCTOS EXTRA (Agregados al final)
 -- ==========================================
 ('Agua Cielo Mesa Sin Gas', 'Cielo', 'Bebidas', '7751731157350', 'Agua de mesa sin gas 625ml'),
-('Nutella Chocolate', 'Nutella', 'Comestibles', '3017620425035', 'Chocolate muy muy rico');
+('Nutella Chocolate', 'Nutella', 'Comestibles', '3017620425035', 'Chocolate muy muy rico'),
+('KR Cola', 'KR', 'Bebidas', '7751731006283', 'Bebida KR sabor Cola');
 
 -- ==========================================
 -- RELACIONES PRODUCTO-INGREDIENTE
@@ -385,22 +385,48 @@ SELECT 23, id, '1%' FROM productos.ingrediente WHERE nombre = 'Fragancia Sintét
 -- PRODUCTOS EXTRA - RELACIONES
 -- ==========================================
 
--- Agua Cielo Mesa Sin Gas (id 43)
+-- Agua Cielo Mesa Sin Gas
 INSERT INTO productos.producto_ingrediente (producto_id, ingrediente_id, concentracion)
-SELECT 43, id, '100%' FROM productos.ingrediente WHERE nombre = 'Agua';
+SELECT p.id, i.id, '100%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '7751731157350' AND i.nombre = 'Agua';
 
 -- Nutella Chocolate (id 44)
 INSERT INTO productos.producto_ingrediente (producto_id, ingrediente_id, concentracion)
-SELECT 44, id, '56.3%' FROM productos.ingrediente WHERE nombre = 'Azúcar'
+SELECT p.id, i.id, '56.3%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '3017620425035' AND i.nombre = 'Azúcar'
 UNION ALL
-SELECT 44, id, '30.9%' FROM productos.ingrediente WHERE nombre = 'Aceite de Palma'
+SELECT p.id, i.id, '30.9%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '3017620425035' AND i.nombre = 'Aceite de Palma'
 UNION ALL
-SELECT 44, id, '13%' FROM productos.ingrediente WHERE nombre = 'Avellanas'
+SELECT p.id, i.id, '13%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '3017620425035' AND i.nombre = 'Avellanas'
 UNION ALL
-SELECT 44, id, '7.4%' FROM productos.ingrediente WHERE nombre = 'Cacao Desgrasado'
+SELECT p.id, i.id, '7.4%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '3017620425035' AND i.nombre = 'Cacao Desgrasado'
 UNION ALL
-SELECT 44, id, '6.3%' FROM productos.ingrediente WHERE nombre = 'Leche Entera'
+SELECT p.id, i.id, '6.3%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '3017620425035' AND i.nombre = 'Leche Entera'
 UNION ALL
-SELECT 44, id, '0.5%' FROM productos.ingrediente WHERE nombre = 'Lecitina de Soja'
+SELECT p.id, i.id, '0.5%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '3017620425035' AND i.nombre = 'Lecitina de Soja'
 UNION ALL
-SELECT 44, id, '0.1%' FROM productos.ingrediente WHERE nombre = 'Vainillina';
+SELECT p.id, i.id, '0.1%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '3017620425035' AND i.nombre = 'Vainillina';
+
+
+-- KR Cola (id 45)
+INSERT INTO productos.producto_ingrediente (producto_id, ingrediente_id, concentracion)
+SELECT p.id, i.id, '90%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '7751731006283' AND i.nombre = 'Agua Carbonatada'
+UNION ALL
+SELECT p.id, i.id, '8%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '7751731006283' AND i.nombre = 'Azúcar'
+UNION ALL
+SELECT p.id, i.id, '1%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '7751731006283' AND i.nombre = 'Colorante Caramelo'
+UNION ALL
+SELECT p.id, i.id, '0.5%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '7751731006283' AND i.nombre = 'Ácido Fosfórico'
+UNION ALL
+SELECT p.id, i.id, '0.1%' FROM productos.producto p, productos.ingrediente i
+WHERE p.codigo_barras = '7751731006283' AND i.nombre = 'Cafeína';
