@@ -13,6 +13,7 @@ import com.sylvie.app.R
 import com.sylvie.app.data.api.RetrofitInstance
 import com.sylvie.app.data.database.DatabaseHelper
 import com.sylvie.app.data.models.AnalisisRequest
+import com.sylvie.app.data.models.Producto
 import com.sylvie.app.data.models.AnalisisResponse
 import com.sylvie.app.data.repository.LocalRepository
 import com.sylvie.app.data.repository.SylvieRepository
@@ -85,14 +86,15 @@ class ResultFragment : Fragment() {
                 if (response.isSuccessful) {
                     response.body()?.let { analisis ->
                         Log.d(TAG, "Análisis exitoso")
-                        val nombreProducto = obtenerNombreProducto(codigoBarras)
+                        val producto = obtenerProducto(codigoBarras)
+                        val nombreProducto = producto?.nombre ?: "Producto $codigoBarras"
 
-                        // ✅ Guardar producto localmente
+                        // Guardar producto localmente
                         localRepository.guardarProducto(
                             codigoBarras = codigoBarras,
                             nombre = nombreProducto,
-                            marca = null,
-                            categoria = null
+                            marca = producto?.marca,
+                            categoria = producto?.categoria
                         )
 
                         // ✅ Guardar análisis
@@ -104,15 +106,13 @@ class ResultFragment : Fragment() {
                             sincronizado = 1
                         )
 
-                        // ✅ Guardar ingredientes (simulados por ahora)
-                        // En producción, esto vendría del servidor
-                        val ingredientesSimulados = listOf(
-                            "Agua" to "BAJO",
-                            "Parabenos" to "ALTO",
-                            "Glicerina" to "BAJO"
-                        )
-                        for ((nombre, riesgo) in ingredientesSimulados) {
-                            localRepository.guardarIngrediente(codigoBarras, nombre, riesgo)
+                        // Ingredientes reales del producto (antes se guardaban 3 inventados
+                        // para todos los productos y las alergias nunca coincidían)
+                        producto?.ingredientes?.let { ingredientes ->
+                            localRepository.reemplazarIngredientes(
+                                codigoBarras,
+                                ingredientes.map { it.nombre to (it.nivelRiesgo ?: "BAJO") }
+                            )
                         }
 
                         // ✅ Verificar restricciones
@@ -157,17 +157,13 @@ class ResultFragment : Fragment() {
         }
     }
 
-    private suspend fun obtenerNombreProducto(codigoBarras: String): String {
+    private suspend fun obtenerProducto(codigoBarras: String): Producto? {
         return try {
             val response = RetrofitInstance.api.buscarProducto(codigoBarras)
-            if (response.isSuccessful && response.body() != null) {
-                response.body()!!.nombre
-            } else {
-                "Producto $codigoBarras"
-            }
+            if (response.isSuccessful) response.body() else null
         } catch (e: Exception) {
-            Log.e(TAG, "Error al obtener nombre: ${e.message}")
-            "Producto $codigoBarras"
+            Log.e(TAG, "Error al obtener producto: ${e.message}")
+            null
         }
     }
 

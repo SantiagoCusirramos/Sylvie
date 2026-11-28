@@ -1,3 +1,16 @@
+import java.util.Properties
+
+// URL del API Gateway. Se define en local.properties (no se versiona):
+//   sylvie.apiUrl=http://192.168.1.50:8080/    (celular en la misma red)
+//   sylvie.apiUrl=http://<IP-del-nodo>:30001/  (k8s)
+// Por defecto: el emulador de Android ve el localhost de la PC como 10.0.2.2.
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val apiUrl: String = (project.findProperty("sylvie.apiUrl") as String?)
+    ?: localProps.getProperty("sylvie.apiUrl")
+    ?: "http://10.0.2.2:8080/"
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,10 +27,16 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "API_BASE_URL", "\"${apiUrl.trimEnd('/')}/\"")
     }
 
     buildTypes {
+        debug {
+            // HTTP sin TLS solo para desarrollo (backend local o k8s del laboratorio)
+            manifestPlaceholders["usesCleartextTraffic"] = "true"
+        }
         release {
+            manifestPlaceholders["usesCleartextTraffic"] = "false"
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -28,6 +47,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
         dataBinding = true
     }
 

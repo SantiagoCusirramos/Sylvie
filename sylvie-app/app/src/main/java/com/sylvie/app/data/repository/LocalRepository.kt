@@ -37,6 +37,9 @@ class LocalRepository(context: Context) {
     fun guardarIngrediente(codigoBarras: String, nombre: String, nivelRiesgo: String) =
         dbHelper.guardarIngrediente(codigoBarras, nombre, nivelRiesgo)
 
+    fun reemplazarIngredientes(codigoBarras: String, ingredientes: List<Pair<String, String>>) =
+        dbHelper.reemplazarIngredientes(codigoBarras, ingredientes)
+
     fun obtenerIngredientes(codigoBarras: String) = dbHelper.obtenerIngredientes(codigoBarras)
 
     fun obtenerTodosIngredientes() = dbHelper.obtenerTodosIngredientes()

@@ -253,6 +253,26 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         return db.insert(TABLE_INGREDIENTE, null, values) != -1L
     }
 
+    /** Reemplaza los ingredientes de un producto (evita duplicados al volver a escanearlo). */
+    fun reemplazarIngredientes(codigoBarras: String, ingredientes: List<Pair<String, String>>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_INGREDIENTE, "$COLUMN_CODIGO_BARRAS = ?", arrayOf(codigoBarras))
+            for ((nombre, riesgo) in ingredientes) {
+                val values = ContentValues().apply {
+                    put(COLUMN_CODIGO_BARRAS, codigoBarras)
+                    put(COLUMN_INGREDIENTE_NOMBRE, nombre)
+                    put(COLUMN_NIVEL_RIESGO, riesgo)
+                }
+                db.insert(TABLE_INGREDIENTE, null, values)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun obtenerIngredientes(codigoBarras: String): List<Map<String, Any>> {
         val db = readableDatabase
         val cursor = db.query(

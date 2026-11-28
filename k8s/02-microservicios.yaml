@@ -1,0 +1,173 @@
+# Microservicios (ClusterIP) + API Gateway (NodePort 30001, único punto de entrada de la app).
+# IMAGE_REGISTRY se reemplaza en deploy.sh (por defecto: fhendedrox).
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ms-usuarios
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: ms-usuarios }
+  template:
+    metadata:
+      labels: { app: ms-usuarios }
+    spec:
+      containers:
+        - name: ms-usuarios
+          image: IMAGE_REGISTRY/sylvie-ms-usuarios:latest
+          ports: [{ containerPort: 8082 }]
+          env:
+            - { name: DB_HOST, value: "postgres-service" }
+            - { name: DB_PORT, value: "5432" }
+            - name: DB_NAME
+              valueFrom: { secretKeyRef: { name: sylvie-db, key: POSTGRES_DB } }
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: sylvie-db, key: POSTGRES_USER } }
+            - name: DB_PASS
+              valueFrom: { secretKeyRef: { name: sylvie-db, key: POSTGRES_PASSWORD } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms-usuarios-service
+spec:
+  selector: { app: ms-usuarios }
+  ports: [{ port: 8082, targetPort: 8082 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ms-productos
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: ms-productos }
+  template:
+    metadata:
+      labels: { app: ms-productos }
+    spec:
+      containers:
+        - name: ms-productos
+          image: IMAGE_REGISTRY/sylvie-ms-productos:latest
+          ports: [{ containerPort: 8081 }]
+          env:
+            - { name: DB_HOST, value: "postgres-service" }
+            - { name: DB_PORT, value: "5432" }
+            - name: DB_NAME
+              valueFrom: { secretKeyRef: { name: sylvie-db, key: POSTGRES_DB } }
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: sylvie-db, key: POSTGRES_USER } }
+            - name: DB_PASS
+              valueFrom: { secretKeyRef: { name: sylvie-db, key: POSTGRES_PASSWORD } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms-productos-service
+spec:
+  selector: { app: ms-productos }
+  ports: [{ port: 8081, targetPort: 8081 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ms-analisis
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: ms-analisis }
+  template:
+    metadata:
+      labels: { app: ms-analisis }
+    spec:
+      containers:
+        - name: ms-analisis
+          image: IMAGE_REGISTRY/sylvie-ms-analisis:latest
+          ports: [{ containerPort: 8083 }]
+          env:
+            - { name: DB_HOST, value: "postgres-service" }
+            - { name: DB_PORT, value: "5432" }
+            - name: DB_NAME
+              valueFrom: { secretKeyRef: { name: sylvie-db, key: POSTGRES_DB } }
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: sylvie-db, key: POSTGRES_USER } }
+            - name: DB_PASS
+              valueFrom: { secretKeyRef: { name: sylvie-db, key: POSTGRES_PASSWORD } }
+            - { name: MS_PRODUCTOS_URL, value: "http://ms-productos-service:8081" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms-analisis-service
+spec:
+  selector: { app: ms-analisis }
+  ports: [{ port: 8083, targetPort: 8083 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ms-recomendaciones
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: ms-recomendaciones }
+  template:
+    metadata:
+      labels: { app: ms-recomendaciones }
+    spec:
+      containers:
+        - name: ms-recomendaciones
+          image: IMAGE_REGISTRY/sylvie-ms-recomendaciones:latest
+          ports: [{ containerPort: 8084 }]
+          env:
+            - { name: DB_HOST, value: "postgres-service" }
+            - { name: DB_PORT, value: "5432" }
+            - name: DB_NAME
+              valueFrom: { secretKeyRef: { name: sylvie-db, key: POSTGRES_DB } }
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: sylvie-db, key: POSTGRES_USER } }
+            - name: DB_PASS
+              valueFrom: { secretKeyRef: { name: sylvie-db, key: POSTGRES_PASSWORD } }
+            - { name: MS_USUARIOS_URL, value: "http://ms-usuarios-service:8082" }
+            - { name: MS_ANALISIS_URL, value: "http://ms-analisis-service:8083" }
+            - { name: MS_PRODUCTOS_URL, value: "http://ms-productos-service:8081" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms-recomendaciones-service
+spec:
+  selector: { app: ms-recomendaciones }
+  ports: [{ port: 8084, targetPort: 8084 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: api-gateway }
+  template:
+    metadata:
+      labels: { app: api-gateway }
+    spec:
+      containers:
+        - name: api-gateway
+          image: IMAGE_REGISTRY/sylvie-api-gateway:latest
+          ports: [{ containerPort: 8080 }]
+          env:
+            - { name: MS_USUARIOS_URL, value: "http://ms-usuarios-service:8082" }
+            - { name: MS_PRODUCTOS_URL, value: "http://ms-productos-service:8081" }
+            - { name: MS_ANALISIS_URL, value: "http://ms-analisis-service:8083" }
+            - { name: MS_RECOMENDACIONES_URL, value: "http://ms-recomendaciones-service:8084" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway-service
+spec:
+  type: NodePort
+  selector: { app: api-gateway }
+  ports: [{ port: 8080, targetPort: 8080, nodePort: 30001 }]

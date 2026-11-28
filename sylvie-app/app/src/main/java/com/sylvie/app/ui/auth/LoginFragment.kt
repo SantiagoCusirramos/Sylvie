@@ -67,6 +67,7 @@ class LoginFragment : Fragment() {
 
             result.onSuccess { loginResponse ->
                 // Guardar en SharedPrefs
+                prefsManager.guardarUsuarioId(loginResponse.id)
                 prefsManager.guardarToken(loginResponse.token)
                 prefsManager.guardarEmail(loginResponse.email)
                 prefsManager.guardarNombre(loginResponse.nombre)

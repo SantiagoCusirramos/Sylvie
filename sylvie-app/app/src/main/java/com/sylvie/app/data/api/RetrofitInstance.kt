@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import com.sylvie.app.BuildConfig
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -11,15 +12,18 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object RetrofitInstance {
-    // Cambia esta IP por la de tu servidor (192.168.1.x)
-    // Para emulador usa 10.0.2.2
-    // Para dispositivo físico usa tu IP real
-//    "http://localhost:8080/"
-    private const val BASE_URL =  "http://localhost:8080/"
+
+    /**
+     * Toda la app habla con el API Gateway, que enruta a cada microservicio.
+     * La URL se configura con `sylvie.apiUrl` en local.properties (ver app/build.gradle.kts).
+     */
+    val BASE_URL: String = BuildConfig.API_BASE_URL
 
     private val client = OkHttpClient.Builder()
         .addInterceptor(HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            // En release no se registran cuerpos (llevan contraseñas y tokens)
+            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY
+                    else HttpLoggingInterceptor.Level.NONE
         })
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -34,7 +38,6 @@ object RetrofitInstance {
             .create(ApiService::class.java)
     }
 
-    // Función para verificar conectividad
     fun isNetworkAvailable(context: Context): Boolean {
         val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
